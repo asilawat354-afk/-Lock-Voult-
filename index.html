@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c0f14"><title>Time Vault</title>
+<style>
+:root{--bg:#0c0f14;--sf:#141820;--sf2:#1b202b;--rc:#10141c;--hv:#212734;--bd:#252b38;--t:#f1f5f9;--t2:#94a3b8;--t3:#64748b;--ac:#38bdf8;--gr:#34d399;--rs:#f87171;--am:#fbbf24;--cta:#f1f5f9;--ctf:#0c0f14;--font:system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Devanagari',sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace;color-scheme:dark}
+[data-theme=light]{--bg:#f6f7f9;--sf:#fff;--sf2:#eef1f5;--rc:#eef1f5;--hv:#e4e8ee;--bd:#dfe3ea;--t:#0f172a;--t2:#475569;--t3:#94a3b8;--ac:#0284c7;--gr:#059669;--rs:#dc2626;--am:#b45309;--cta:#0f172a;--ctf:#fff;color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--t);font:14px/1.45 var(--font);overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;transition:transform .12s,background .15s}
+button:active{transform:scale(.96)}button:disabled{opacity:.4}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.app{max-width:520px;margin:0 auto;height:100%;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);position:relative}
+@media(min-width:560px){.app{border:1px solid var(--bd);border-top:0;border-bottom:0}}
+/* 1B header + tabs */
+.bar{flex:none;height:46px;padding:0 8px 0 14px;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:7px;font-weight:750;font-size:15.5px;letter-spacing:-.02em}
+.brand svg{color:var(--ac)}
+.chip{height:20px;padding:0 7px;border-radius:99px;font-size:10px;font-weight:700;display:inline-flex;align-items:center;color:var(--gr);background:color-mix(in srgb,var(--gr) 13%,transparent);border:1px solid color-mix(in srgb,var(--gr) 35%,transparent)}
+.chip.bad{color:var(--rs);background:color-mix(in srgb,var(--rs) 13%,transparent);border-color:color-mix(in srgb,var(--rs) 35%,transparent)}
+.acts{display:flex}.ib{width:36px;height:36px;border-radius:9px;color:var(--t2);position:relative}
+.ib:hover,.ib:active{background:var(--hv);color:var(--t)}
+.ib b{position:absolute;top:3px;right:2px;min-width:15px;height:15px;border-radius:9px;background:var(--rs);color:#fff;font-size:9px;display:flex;align-items:center;justify-content:center}
+.tabs{flex:none;height:36px;padding:0 8px;border-bottom:1px solid var(--bd);display:grid;grid-template-columns:repeat(3,1fr)}
+.tab{position:relative;font-size:12px;font-weight:600;color:var(--t3)}
+.tab.on{color:var(--t)}.tab.on:after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:2px;background:var(--t)}
+.cnt{height:18px;min-width:18px;padding:0 5px;border-radius:99px;background:var(--sf2);color:var(--t2);font:700 10px var(--mono);display:inline-flex;align-items:center;justify-content:center}
+/* 2C split strip cards */
+.list{flex:1;overflow-y:auto;padding:10px 12px 90px;display:flex;flex-direction:column;gap:8px}
+.card{padding:10px 12px;border-radius:10px;background:var(--sf);border:1px solid var(--bd);display:flex;flex-direction:column;gap:7px}
+.card.tm{border-color:color-mix(in srgb,var(--am) 40%,transparent)}
+.cols{display:flex;justify-content:space-between;gap:10px;align-items:stretch}
+.l{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ttl{display:flex;align-items:center;gap:6px;font-weight:650;font-size:14px}
+.ttl span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{font-size:11px;font-weight:500;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sub.bad{color:var(--am)}
+.pw2{display:flex;align-items:center;gap:6px;padding-top:2px}.pg{flex:1;height:2px;border-radius:99px;background:var(--bd);overflow:hidden}.pg i{display:block;height:100%;background:var(--ac);border-radius:99px}.card.tm .pg i{background:var(--am)}.pc{font:650 10px var(--mono);color:var(--t3)}
+.r{display:flex;flex-direction:column;align-items:flex-end;justify-content:space-between;gap:5px}
+.cd{font:750 14px var(--mono);letter-spacing:-.02em;color:var(--t);white-space:nowrap}.card.tm .cd{color:var(--am)}
+.ext{height:26px;padding:0 9px;border-radius:7px;border:1px solid var(--bd);font-size:11px;font-weight:650;color:var(--t2)}
+.ext:active{background:var(--hv)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--gr);flex:none}
+.hd{height:22px;display:flex;align-items:center;justify-content:space-between}
+.mo{width:30px;height:28px;border-radius:7px;color:var(--t3)}.mo:active{background:var(--hv)}
+.row{display:flex;gap:5px;height:38px;align-items:center}
+.sec{flex:1;height:38px;border-radius:8px;background:var(--rc);border:1px solid var(--bd);padding:0 11px;font:600 14px var(--mono);display:flex;align-items:center;justify-content:space-between;min-width:0}
+.sec,.sec *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+@media print{.list,#sh{display:none!important}}
+.sec span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.05em}.sec small{font:600 10px var(--mono);color:var(--am);margin-left:8px}
+.sq{width:36px;height:36px;border-radius:8px;border:1px solid var(--bd);background:var(--sf2);color:var(--t2)}.sq.on{color:var(--gr);border-color:color-mix(in srgb,var(--gr) 34%,transparent);background:color-mix(in srgb,var(--gr) 12%,transparent)}.sec.rv{border-color:color-mix(in srgb,var(--gr) 34%,transparent)}
+.empty{margin:auto;text-align:center;color:var(--t3);padding:40px 20px}.empty svg{width:34px;height:34px;color:var(--ac);margin-bottom:8px}
+.fab{position:absolute;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));width:46px;height:46px;border-radius:14px;background:var(--cta);color:var(--ctf);box-shadow:0 8px 22px rgba(0,0,0,.35);z-index:5}
+.fab svg{width:22px;height:22px;stroke-width:2.4}
+/* P3 one-line popover */
+#pop{position:fixed;z-index:40;display:none;flex-direction:column;background:var(--sf2);border:1px solid var(--bd);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.45);overflow:hidden}
+#pop.on{display:flex}.pb{display:flex;height:40px;white-space:nowrap}
+.pb button{height:100%;padding:0 12px;font-size:12.5px;font-weight:650;border-radius:0}.pb button:active{background:var(--hv)}
+.pb .rs{color:var(--rs)}.pb .ac svg{color:var(--ac)}.pb .pi{width:36px;padding:0;color:var(--t3)}.pb .pi.on{color:var(--ac);background:color-mix(in srgb,var(--ac) 12%,transparent)}
+.vd{width:1px;background:var(--bd);flex:none}
+.pd{display:none;padding:8px 12px;font-size:11.5px;color:var(--t2);border-top:1px solid var(--bd);max-width:250px;line-height:1.5}.pd.on{display:block}.pd .rs{color:var(--rs)}
+/* sheets */
+#sh{position:absolute;inset:0;z-index:30;background:rgba(0,0,0,.56);display:none;align-items:flex-end}
+#sh.on{display:flex}
+.pnl{width:100%;max-height:92%;overflow-y:auto;background:var(--bg);border:1px solid var(--bd);border-radius:18px 18px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));animation:up .25s cubic-bezier(.22,1,.36,1)}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sth{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.sth h2{margin:0;font-size:16px}
+.fld{width:100%;height:42px;border-radius:9px;background:var(--rc);border:1px solid var(--bd);padding:0 12px;outline:0}
+.fld:focus{border-color:var(--ac)}.lbl{font-size:11px;color:var(--t3);margin:10px 0 5px;display:block}
+.pw{display:flex;gap:6px}.mini{display:flex;gap:6px;margin-top:6px}
+.btn{height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--bd);background:var(--sf2);font-size:12.5px;font-weight:600;flex:1}
+.btn.cta{background:var(--cta);color:var(--ctf);border-color:transparent;height:44px;width:100%;margin-top:12px;font-size:14px}
+.btn.arm{background:var(--rs);color:#fff}.btn.rs{color:var(--rs)}
+/* gesture drum (Demo 1) */
+.dh{display:grid;grid-template-columns:repeat(3,1fr);height:26px;background:var(--sf);border:1px solid var(--bd);border-bottom:0;border-radius:10px 10px 0 0;margin-top:4px}
+.dh span{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--t3)}.dh span+span{border-left:1px solid var(--bd)}
+.ds{position:relative;height:114px;display:grid;grid-template-columns:repeat(3,1fr);background:var(--rc);border:1px solid var(--bd);overflow:hidden;user-select:none;-webkit-user-select:none}
+.dband{position:absolute;left:0;right:0;top:38px;height:38px;background:var(--sf2);border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);pointer-events:none;z-index:1}
+.dc{position:relative;height:100%;overflow:hidden;cursor:ns-resize;touch-action:none;z-index:2}.dc+.dc{border-left:1px solid var(--bd)}
+.di{position:absolute;left:0;right:0;top:0;height:38px;display:flex;align-items:center;justify-content:center;font:21px var(--mono);will-change:transform,opacity;pointer-events:none;font-variant-numeric:tabular-nums}
+.df{position:relative;min-height:40px;padding:6px 12px 8px;background:var(--sf);border:1px solid var(--bd);border-top:0;border-radius:0 0 10px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--t2)}
+.df b{color:var(--t);font-weight:650}.df .bd{color:var(--ac);font-weight:750;white-space:nowrap}.df.z b,.df.z .bd{color:var(--am)}
+.sg{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--bd)}.sg i{display:block;height:100%;width:24%;background:var(--ac);transition:width .15s}.df.z .sg i{background:var(--am);width:100%;opacity:.6}
+.pre{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.pre button{height:30px;padding:0 11px;border-radius:99px;border:1px solid var(--bd);font-size:12px;color:var(--t2)}
+/* 5B split strips */
+.strip{padding:11px 12px;border-radius:10px;background:var(--sf);border:1px solid var(--bd);margin-bottom:8px}
+.strip h3{margin:0 0 8px;font-size:12px;color:var(--t2);display:flex;gap:6px;align-items:center}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.pl{font-size:11px;padding:3px 8px;border-radius:7px;background:var(--rc);color:var(--t2)}
+.pair{display:flex;gap:6px}.strip p{margin:0 0 6px;font-size:12.5px;color:var(--t2)}
+.big{font:700 20px var(--mono);letter-spacing:.08em;text-align:center;padding:10px;border-radius:9px;background:var(--rc);color:var(--rs);user-select:none;-webkit-user-select:none;margin:8px 0}
+.tr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd)}.tr:last-child{border:0}
+.tr small{color:var(--t3);display:block;font-size:11px}
+/* toast, pin */
+#tt{position:absolute;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:60;display:none;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--sf2);border:1px solid var(--bd);font-size:13px;box-shadow:0 10px 28px rgba(0,0,0,.4)}
+#tt.on{display:flex}#tt button{color:var(--ac);font-weight:700}
+#pg{position:absolute;inset:0;z-index:80;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+#pg.on{display:flex}.dots{display:flex;gap:12px}.dots i{width:13px;height:13px;border-radius:50%;border:2px solid var(--t3)}.dots i.f{background:var(--t);border-color:var(--t)}
+.dots.err i{border-color:var(--rs);background:var(--rs)}
+.kp{display:grid;grid-template-columns:repeat(3,68px);gap:10px}.kp button{height:56px;border-radius:14px;background:var(--sf);border:1px solid var(--bd);font:600 20px var(--mono)}
+</style></head><body>
+<div class="app" id="app">
+  <div class="bar"><div class="brand"><svg id="logo"></svg>Time Vault <span class="chip" id="chip">सुरक्षित</span></div>
+    <div class="acts"><button class="ib" data-a="info" id="bi"></button><button class="ib" data-a="trash" id="bt"><b id="tc">0</b></button><button class="ib" data-a="set" id="bs"></button></div></div>
+  <div class="tabs"><button class="tab on" data-f="a">सभी <span class="cnt" id="cA">0</span></button><button class="tab" data-f="l">लॉक <span class="cnt" id="cL">0</span></button><button class="tab" data-f="u">खुले <span class="cnt" id="cU">0</span></button></div>
+  <div class="list" id="list"></div>
+  <button class="fab" data-a="add" id="fab"></button>
+  <div id="sh"><div class="pnl"><div class="sth"><h2 id="st"></h2><button class="ib" data-a="close" id="bx"></button></div><div id="sb"></div></div></div>
+  <div id="tt"><span id="tm"></span><button id="tb"></button></div>
+  <div id="pg"><div style="color:var(--ac)" id="pgi"></div><div style="font-weight:650">ऐप पिन दर्ज करें</div><div class="dots" id="dots"></div><div class="kp" id="kp"></div></div>
+</div>
+<div id="pop"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),KEY='time_vault_full_v3',P={
+lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>',
+eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
+eyeoff:'<path d="M17.9 17.9A10 10 0 0112 20C5 20 1 12 1 12a18 18 0 015-6M9.9 4.2A9 9 0 0112 4c7 0 11 8 11 8a18 18 0 01-2.2 3.2M1 1l22 22"/>',
+copy:'<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',
+more:'<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
+trash:'<path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>',
+info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M18 6L6 18M6 6l12 12"/>',
+undo:'<path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 102.1-9.4L1 10"/>',
+time:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
+shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'};
+const I=n=>`<svg viewBox="0 0 24 24">${P[n]}</svg>`;
+[['logo','shield'],['bi','info'],['bt','trash'],['bs','gear'],['fab','plus'],['bx','x'],['pgi','lock']].forEach(([i,n])=>{const e=$('#'+i);e.insertAdjacentHTML('afterbegin',I(n))});
+/* ---------- state & crypto ---------- */
+const rk=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+let S=(()=>{try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.k)return r}catch{}return{k:rk(),v:[],t:[],pin:null,g:Date.now(),th:'dark',bk:0}})();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{toast('सेव नहीं हो सका')}};
+const b2u=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0)),u2b=u=>btoa(String.fromCharCode(...u));
+const SUB=!!(window.crypto&&crypto.subtle);
+async function enc(p){const kb=b2u(S.k),d=new TextEncoder().encode(p);
+ if(SUB){const iv=crypto.getRandomValues(new Uint8Array(12)),k=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['encrypt']);return'g:'+u2b(iv)+':'+u2b(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,d)))}
+ return'x:'+u2b(d.map((c,i)=>c^kb[i%32]))}
+async function dec(s){const kb=b2u(S.k);
+ if(s[0]==='x')return new TextDecoder().decode(b2u(s.slice(2)).map((c,i)=>c^kb[i%32]));
+ const[,iv,ct]=s.split(':'),k=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);
+ return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b2u(iv)},k,b2u(ct)))}
+const H=s=>{let a=3735928559,b=1103547991;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909);b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(36)};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+/* ---------- time helpers + clock guard ---------- */
+const eff=()=>Math.max(Date.now(),S.g),tam=()=>Date.now()<S.g-5000;
+const fmt=t=>new Date(t).toLocaleString('hi-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const p2=n=>String(n).padStart(2,'0');
+function cd(ms){ms=Math.max(0,ms);const s=Math.floor(ms/1e3),d=Math.floor(s/86400);return(d?d+'द ':'')+p2(Math.floor(s%86400/3600))+':'+p2(Math.floor(s%3600/60))+':'+p2(s%60)}
+const prog=(v,n)=>Math.min(100,Math.max(0,(n-v.s)/(v.u-v.s)*100));
+/* ---------- render ---------- */
+let flt='a',rev={},last='';
+function card(v,n,T){
+ const un=n>=v.u,more=`<button class="mo" data-a="more" data-id="${v.id}">${I('more')}</button>`;
+ if(un){const r=rev[v.id];return`<div class="card" data-id="${v.id}"><div class="hd"><div class="ttl"><i class="dot"></i><span>${esc(v.l)}</span></div>${more}</div>
+ <div class="row"><div class="sec ${r?'rv':''}"><span>${r?esc(r.p):'••••••••••'}</span>${r?`<small data-rv="${v.id}">${Math.ceil((r.e-Date.now())/1e3)}s</small>`:''}</div>
+ <button class="sq ${r?'on':''}" data-a="rev" data-id="${v.id}">${I(r?'eyeoff':'eye')}</button></div></div>`}
+ return`<div class="card ${T?'tm':''}" data-id="${v.id}"><div class="cols"><div class="l"><div class="ttl">${I('lock')}<span>${esc(v.l)}</span></div>
+ <div class="sub ${T?'bad':''}">${T?'घड़ी पीछे की गई — काउंटडाउन सुरक्षित':'खुलेगा: '+fmt(v.u)}</div><div class="pw2"><div class="pg"><i data-pg="${v.id}" style="width:${prog(v,n)}%"></i></div><span class="pc" data-pc="${v.id}">${Math.floor(prog(v,n))}%</span></div></div>
+ <div class="r"><div class="cd" data-cd="${v.id}">${cd(v.u-n)}</div><div style="display:flex;gap:4px"><button class="ext" data-a="ext" data-id="${v.id}">+ बढ़ाएँ</button>${more}</div></div></div></div>`}
+function render(){
+ const n=eff(),T=tam();S.t=S.t.filter(t=>Date.now()-t.d<30*864e5);
+ const L=S.v.filter(v=>n<v.u).length;
+ $('#cA').textContent=S.v.length;$('#cL').textContent=L;$('#cU').textContent=S.v.length-L;$('#tc').textContent=S.t.length;$('#tc').style.display=S.t.length?'flex':'none';
+ const c=$('#chip');c.textContent=T?'घड़ी छेड़छाड़':'सुरक्षित';c.classList.toggle('bad',T);
+ const a=S.v.filter(v=>flt==='a'||(flt==='l')===(n<v.u));
+ $('#list').innerHTML=a.length?a.map(v=>card(v,n,T&&n<v.u)).join(''):`<div class="empty">${I('shield')}<div>${flt==='a'?'कोई वॉल्ट नहीं — + दबाकर पहला पासवर्ड लॉक करें।':'इस सूची में कुछ नहीं है।'}</div></div>`;
+ last=S.v.map(v=>n<v.u?1:0).join('')+T;
+ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.f===flt));}
+setInterval(()=>{const T=tam();if(!T&&Date.now()>S.g)S.g=Date.now();
+ const n=eff();let ch=last!==S.v.map(v=>n<v.u?1:0).join('')+T;
+ for(const id in rev)if(Date.now()>rev[id].e){delete rev[id];ch=true}
+ if(ch)return render();
+ S.v.forEach(v=>{const a=document.querySelector(`[data-cd="${v.id}"]`),b=document.querySelector(`[data-pg="${v.id}"]`);if(a)a.textContent=cd(v.u-n);if(b)b.style.width=prog(v,n)+'%';const c=document.querySelector(`[data-pc="${v.id}"]`);if(c)c.textContent=Math.floor(prog(v,n))+'%'});
+ for(const id in rev){const e=document.querySelector(`[data-rv="${id}"]`);if(e)e.textContent=Math.ceil((rev[id].e-Date.now())/1e3)+'s'}
+ if(Math.floor(Date.now()/1e3)%5===0)save()},1000);
+const hideAll=()=>{if(Object.keys(rev).length){rev={};render()}};
+document.addEventListener('visibilitychange',()=>{document.hidden?hideAll():render()});window.addEventListener('blur',hideAll);window.addEventListener('pagehide',hideAll);
+/* no-copy guard on revealed passwords */
+['copy','cut','contextmenu','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target.closest&&e.target.closest('.sec')){e.preventDefault();if(e.clipboardData)e.clipboardData.setData('text/plain','')}},true));
+/* hook for the Android APK wrapper: it can expose window.TVSecure.set(true) to enable FLAG_SECURE (blocks screenshots, recording, recents preview) */
+const secure=on=>{try{window.TVSecure&&window.TVSecure.set(on)}catch{}};secure(true);
+/* ---------- toast / sheet ---------- */
+let tt;function toast(m,act,fn){clearTimeout(tt);$('#tm').textContent=m;const b=$('#tb');b.style.display=act?'':'none';b.textContent=act||'';b.onclick=()=>{$('#tt').classList.remove('on');fn&&fn()};$('#tt').classList.add('on');tt=setTimeout(()=>$('#tt').classList.remove('on'),act?6000:2600)}
+function sheet(t,h){$('#st').textContent=t;$('#sb').innerHTML=h;$('#sh').classList.add('on')}
+function closeSh(){$('#sh').classList.remove('on');ctx=null;arm=0}
+async function copy(t){try{await navigator.clipboard.writeText(t)}catch{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('कॉपी हो गया')}
+/* ---------- gesture wheel + duration sheet ---------- */
+let ctx=null,arm=0;
+let D=[];
+class Drum{constructor(el,mx,loop,init,cb){this.el=el;this.mx=mx;this.loop=loop;this.cb=cb;this.pos=init;this.v=init;this.sl=[];el.innerHTML='';
+ for(let i=-3;i<=3;i++){const d=document.createElement('div');d.className='di';el.appendChild(d);this.sl.push([i,d])}
+ let y0,p0,vel=0,lp,lt,dr=0;
+ el.onpointerdown=e=>{dr=1;el.setPointerCapture(e.pointerId);y0=e.clientY;p0=this.pos;lp=this.pos;lt=performance.now();vel=0;cancelAnimationFrame(this.r)};
+ el.onpointermove=e=>{if(!dr)return;const n=performance.now();this.set(p0-(e.clientY-y0)/38);const dt=n-lt;if(dt>0){vel=.6*vel+.4*(this.pos-lp)/dt;lp=this.pos;lt=n}};
+ el.onpointerup=el.onpointercancel=()=>{if(!dr)return;dr=0;this.fling(performance.now()-lt<80?vel:0)};
+ el.onwheel=e=>{e.preventDefault();this.set(Math.round(this.pos)+(e.deltaY>0?1:-1))};this.draw()}
+ fling(v){const f=()=>{if(Math.abs(v)>.002){this.set(this.pos+v*16);v*=.93;this.r=requestAnimationFrame(f)}else this.snap()};f()}
+ snap(){const t=Math.round(this.pos),f=()=>{const d=t-this.pos;if(Math.abs(d)<.01){this.set(t);return}this.set(this.pos+d*.25);this.r=requestAnimationFrame(f)};f()}
+ go(t){cancelAnimationFrame(this.r);this.pos=t;this.draw();this.chk()}
+ set(p){const n=this.mx+1;p=this.loop?((p%n)+n)%n:Math.max(0,Math.min(this.mx,p));this.pos=p;this.draw();this.chk()}
+ chk(){const n=this.mx+1,r=Math.round(this.pos),v=this.loop?r%n:r;if(v!==this.v){this.v=v;this.cb()}}
+ draw(){const n=this.mx+1,b=Math.floor(this.pos),f=this.pos-b;for(const[o,d]of this.sl){let i=b+o;if(this.loop)i=((i%n)+n)%n;else if(i<0||i>this.mx){d.style.opacity=0;continue}
+  const dist=o-f,a=Math.abs(dist),sc=Math.max(.62,1-Math.min(a,1.7)*.25),op=a<=1?1-a*.56:a<=2?.44-(a-1)*.3:0;
+  d.textContent=this.loop?p2(i):i;d.style.transform=`translate3d(0,${38+dist*38}px,0) scale(${sc.toFixed(3)})`;d.style.opacity=op.toFixed(3);d.style.color=a<.42?'var(--t)':'var(--t3)';d.style.fontWeight=a<.42?750:500}}}
+function wheels(d,h,m){D=[new Drum($('#wd'),365,0,d,prev),new Drum($('#wh'),23,1,h,prev),new Drum($('#wm'),59,1,m,prev)];prev()}
+const dur=()=>((D[0].v*24+D[1].v)*60+D[2].v)*6e4;
+function prev(){arm=0;const g=$('#go');if(g){g.classList.remove('arm');g.textContent=ctx.m==='ext'?'लॉक बढ़ाएँ':'लॉक सेट करें'}
+ const base=ctx.m==='ext'?S.v.find(v=>v.id===ctx.id).u:Date.now(),ms=dur(),pv=$('#pv');pv.className='df'+(ms?'':' z');
+ const t=[D[0].v&&D[0].v+'द',D[1].v&&D[1].v+'घं',D[2].v&&D[2].v+'मि'].filter(Boolean).join(' ')||'0';
+ pv.innerHTML=`<span>${I('lock')} ${ms?'खुलेगा: <b>'+fmt(base+ms)+'</b>':'<b>अवधि चुनें</b>'}</span><span class="bd">${t}</span><div class="sg"><i style="width:${ms?Math.max(6,Math.min(100,ms/(90*864e5)*100)):100}%"></i></div>`}
+function durSheet(m,id,pw){ctx={m,id};const isE=m==='ext';
+ sheet(isE?'लॉक की अवधि बढ़ाएँ':'नया टाइम लॉक',`${isE?'':`<label class="lbl">लेबल</label><input class="fld" id="lb" maxlength="40" placeholder="जैसे: Instagram">
+ <label class="lbl">पासवर्ड</label><div class="pw"><input class="fld" id="pw" type="password" autocomplete="off" value="${esc(pw||'')}"><button class="sq" data-a="eyepw" style="height:42px">${I('eye')}</button></div>
+ <div class="mini"><button class="btn" data-a="gen">मज़बूत पासवर्ड</button><button class="btn" data-a="genpin">6-अंक पिन</button></div>`}
+ <label class="lbl">${isE?'कितना और जोड़ना है':'लॉक अवधि'}</label>
+ <div class="dh"><span>दिन</span><span>घंटे</span><span>मिनट</span></div>
+ <div class="ds"><div class="dband"></div><div class="dc" id="wd"></div><div class="dc" id="wh"></div><div class="dc" id="wm"></div></div>
+ <div class="df" id="pv"></div>
+ <div class="pre"><button data-p="0,1,0">1 घंटा</button><button data-p="1,0,0">1 दिन</button><button data-p="7,0,0">7 दिन</button><button data-p="30,0,0">30 दिन</button><button data-p="90,0,0">90 दिन</button></div>
+ <button class="btn cta" id="go" data-a="go"></button>`);
+ if(m==='relock'){$('#lb').value=S.v.find(v=>v.id===id).l}
+ wheels(isE?0:1,0,0)}
+async function go(){const ms=dur();if(ms<6e4)return toast('कम से कम 1 मिनट चुनें');
+ if(ctx.m==='ext'){const v=S.v.find(x=>x.id===ctx.id);v.u+=ms;save();closeSh();render();return toast('लॉक बढ़ा दिया गया')}
+ const pw=$('#pw').value.trim();if(!pw)return toast('पासवर्ड दर्ज करें');
+ const g=$('#go');if(!arm){arm=1;g.classList.add('arm');g.textContent='पक्का? हाँ, लॉक करें';return}
+ const e=await enc(pw),n=Date.now();if(ctx.m==='relock')S.v=S.v.filter(v=>v.id!==ctx.id);
+ S.v.unshift({id:uid(),l:($('#lb').value.trim()||'मेरा वॉल्ट').slice(0,40),e,s:n,u:n+ms});S.g=Math.max(S.g,n);S.bk=S.bk||0;save();closeSh();render();toast('वॉल्ट लॉक हो गया')}
+const gen=k=>{const a=crypto.getRandomValues(new Uint32Array(14)),cs=k?'0123456789':'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%&*';return Array.from(a.slice(0,k?6:14),x=>cs[x%cs.length]).join('')};
+/* ---------- popover (P3 one-line) ---------- */
+function pop(btn,id){const v=S.v.find(x=>x.id===id),un=eff()>=v.u,p=$('#pop');
+ p.innerHTML=`<div class="pb">${un?`<button class="ac" data-a="relock" data-id="${id}">${I('undo')}फिर लॉक</button>`:`<button class="ac" data-a="ext" data-id="${id}">${I('time')}बढ़ाएँ</button>`}<span class="vd"></span><button class="rs" data-a="del" data-id="${id}">${I('trash')}ट्रैश</button><span class="vd"></span><button class="pi" data-a="pinfo" aria-label="जानकारी">${I('info')}</button></div>
+ <div class="pd" id="pd">${un?'<b>फिर लॉक</b> — नया पासवर्ड टाइप किए बिना नई अवधि पर लॉक':'<b>बढ़ाएँ</b> — अवधि जोड़ें, घटा नहीं सकते'}<br><span class="rs"><b>ट्रैश</b></span> — 30 दिन सुरक्षित • 6 सेकंड अनडू<br>${un?'खुला':'खुलेगा'}: ${fmt(v.u)}</div>`;
+ p.style.left='0';p.style.top='-999px';p.classList.add('on');const r=btn.getBoundingClientRect(),w=p.offsetWidth;
+ p.style.top=r.bottom+4+'px';p.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px'}
+const hidePop=()=>$('#pop').classList.remove('on');
+/* ---------- trash ---------- */
+function del(id){const i=S.v.findIndex(v=>v.id===id),v=S.v.splice(i,1)[0];delete rev[id];S.t.unshift({...v,d:Date.now()});save();render();toast('ट्रैश में भेजा गया','पूर्ववत',()=>restore(id))}
+function restore(id){const i=S.t.findIndex(t=>t.id===id);if(i<0)return;const t=S.t.splice(i,1)[0];delete t.d;S.v.unshift(t);save();render();if($('#sh').classList.contains('on'))trashSheet()}
+function trashSheet(){sheet('ट्रैश (30 दिन)',S.t.length?`<div class="strip">${S.t.map(t=>`<div class="tr"><div><b>${esc(t.l)}</b><small>${Math.max(0,30-Math.floor((Date.now()-t.d)/864e5))} दिन बचे</small></div><div class="pair"><button class="sq" data-a="rest" data-id="${t.id}" style="width:34px;height:34px">${I('undo')}</button><button class="sq" data-a="perm" data-id="${t.id}" style="width:34px;height:34px;color:var(--rs)">${I('trash')}</button></div></div>`).join('')}</div>`:`<div class="empty">${I('trash')}<div>ट्रैश खाली है।</div></div>`)}
+const WORDS=['CONFIRM-DELETE','PERMANENT-ERASE','VAULT-KHATAM','ZERO-RECOVERY','NO-UNDO-ERASE','HAMESHA-HATAYEN'];
+function perm(id){const w=WORDS[Math.floor(Math.random()*WORDS.length)];
+ sheet('हमेशा के लिए हटाएँ',`<div class="strip"><p>यह वापस नहीं आएगा। नीचे का कोड देखकर हाथ से टाइप करें (पेस्ट बंद है)।</p><div class="big">${w}</div><input class="fld" id="ch" autocomplete="off" autocapitalize="characters"><button class="btn cta" id="pd" disabled style="background:var(--rs);color:#fff">स्थायी रूप से हटाएँ</button></div>`);
+ const i=$('#ch');i.onpaste=i.ondrop=e=>{e.preventDefault();toast('पेस्ट बंद है — टाइप करें')};i.oninput=()=>$('#pd').disabled=i.value.trim().toUpperCase()!==w;
+ $('#pd').onclick=()=>{S.t=S.t.filter(t=>t.id!==id);save();render();trashSheet();toast('हमेशा के लिए हटा दिया')}}
+/* ---------- settings (5B split) + info ---------- */
+function setSheet(){sheet('सेटिंग्स',`<div class="strip"><h3>${I('shield')}सुरक्षा</h3><div class="pills"><span class="pl">${SUB?'AES-256-GCM':'बेसिक एन्क्रिप्शन'}</span><span class="pl">पिन: ${S.pin?'चालू':'बंद'}</span><span class="pl">वॉल्ट: ${S.v.length}</span></div>
+ ${S.pin?`<div class="pair"><button class="btn rs" data-a="pinoff">पिन हटाएँ</button></div>`:`<div class="pair"><input class="fld" id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-अंक का पिन"><button class="btn" data-a="pinset" style="flex:none">सेट करें</button></div>`}</div>
+ <div class="strip"><h3>${I('copy')}बैकअप</h3><p>${S.bk?'पिछला बैकअप: '+fmt(S.bk):'अभी तक बैकअप नहीं लिया।'}</p><div class="pair"><button class="btn" data-a="exp">एक्सपोर्ट</button><button class="btn" data-a="imp">इम्पोर्ट</button></div><input type="file" id="fi" accept=".json" hidden></div>
+ <div class="strip"><h3>${I('gear')}थीम</h3><div class="pair"><button class="btn" data-a="th">${S.th==='dark'?'लाइट थीम':'डार्क थीम'} पर जाएँ</button></div></div>`);
+ $('#fi').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!j.k||!Array.isArray(j.v))throw 0;if(!confirm('मौजूदा डेटा बदल जाएगा। जारी रखें?'))return;S={...S,...j};save();closeSh();theme();render();toast('बैकअप इम्पोर्ट हुआ')}catch{toast('अमान्य बैकअप फ़ाइल')}}}
+function infoSheet(){sheet('गाइड',[['लॉक कैसे करें','+ दबाएँ, पासवर्ड डालें और स्क्रॉल-पहिये से अवधि चुनें। लॉक खुलने से पहले पासवर्ड नहीं दिखेगा।'],['बढ़ाना','चालू लॉक सिर्फ़ बढ़ाया जा सकता है, घटाया नहीं।'],['दिखाना','खुलने के बाद आँख दबाएँ — पासवर्ड 20 सेकंड बाद या ऐप से बाहर जाते ही छिप जाता है। इसे कॉपी नहीं किया जा सकता।'],['क्लॉक गार्ड','फ़ोन की घड़ी पीछे करने पर काउंटडाउन रुक जाता है और चेतावनी दिखती है।'],['बैकअप','साइट डेटा मिटने पर सब कुछ चला जाता है — नियमित एक्सपोर्ट करें।']].map(([a,b])=>`<div class="strip"><h3>${a}</h3><p style="margin:0">${b}</p></div>`).join(''))}
+/* ---------- PIN gate ---------- */
+let pb='';function gate(){if(!S.pin)return;pb='';$('#pg').classList.add('on');dots()}
+function dots(e){$('#dots').className='dots'+(e?' err':'');$('#dots').innerHTML=[0,1,2,3].map(i=>`<i class="${i<pb.length?'f':''}"></i>`).join('')}
+$('#kp').innerHTML=[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-k="${k}">${k}</button>`).join('');
+$('#kp').onclick=e=>{const k=e.target.closest('[data-k]');if(!k)return;pb=k.dataset.k==='⌫'?pb.slice(0,-1):(pb+k.dataset.k).slice(0,4);dots();
+ if(pb.length===4){if(H(pb+S.pin.s)===S.pin.h){$('#pg').classList.remove('on');pb=''}else{dots(1);setTimeout(()=>{pb='';dots()},400)}}};
+/* ---------- events ---------- */
+const theme=()=>{document.documentElement.dataset.theme=S.th;document.querySelector('meta[name=theme-color]').content=S.th==='dark'?'#0c0f14':'#f6f7f9'};
+document.addEventListener('click',async e=>{
+ const p=e.target.closest('[data-p]');if(p&&D.length&&$('#wd')){const[d,h,m]=p.dataset.p.split(',').map(Number);D[0].go(d);D[1].go(h);D[2].go(m);return}
+ const f=e.target.closest('[data-f]');if(f){flt=f.dataset.f;return render()}
+ const b=e.target.closest('[data-a]');if(!b||(b.dataset.a!=='more'&&b.dataset.a!=='pinfo'))hidePop();if(e.target===$('#sh'))return closeSh();if(!b)return;
+ const a=b.dataset.a,id=b.dataset.id;
+ switch(a){
+ case'add':durSheet('new');break;case'close':closeSh();break;case'info':infoSheet();break;case'trash':trashSheet();break;case'set':setSheet();break;
+ case'more':pop(b,id);break;case'pinfo':$('#pd').classList.toggle('on');b.classList.toggle('on');break;case'ext':durSheet('ext',id);break;
+ case'relock':try{durSheet('relock',id,await dec(S.v.find(v=>v.id===id).e))}catch{toast('डिक्रिप्ट नहीं हो सका')}break;
+ case'del':del(id);break;case'rest':restore(id);break;case'perm':perm(id);break;case'go':go();break;
+ case'rev':if(rev[id])delete rev[id];else try{rev[id]={p:await dec(S.v.find(v=>v.id===id).e),e:Date.now()+2e4}}catch{toast('डिक्रिप्ट नहीं हो सका')}render();break;
+ 
+ case'gen':case'genpin':{const w=$('#pw');w.value=gen(a==='genpin');w.type='text';arm=0;break}
+ case'eyepw':{const w=$('#pw');w.type=w.type==='password'?'text':'password';break}
+ case'exp':{const u=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='time-vault-backup-'+new Date().toISOString().slice(0,10)+'.json';l.click();S.bk=Date.now();save();setSheet();toast('बैकअप सेव हुआ — इसे सुरक्षित रखें');break}
+ case'imp':$('#fi').click();break;case'th':S.th=S.th==='dark'?'light':'dark';save();theme();setSheet();break;
+ case'pinset':{const v=$('#pn').value;if(!/^\d{4}$/.test(v))return toast('ठीक 4 अंक दर्ज करें');const s=uid();S.pin={s,h:H(v+s)};save();setSheet();toast('ऐप पिन चालू');break}
+ case'pinoff':S.pin=null;save();setSheet();toast('ऐप पिन बंद');break}});
+theme();render();gate();
+</script></body></html>
