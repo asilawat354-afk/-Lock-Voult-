@@ -17,6 +17,11 @@ jobs:
       - run: mkdir -p www && cp index.html www/index.html
       - run: npm install
       - run: npx cap add android
+      - name: Generate app icon and splash
+        run: |
+          mkdir -p assets
+          cp icon-only.png icon-foreground.png icon-background.png splash.png splash-dark.png assets/
+          npx @capacitor/assets generate --android --iconBackgroundColor '#0c0f14' --splashBackgroundColor '#0c0f14'
       - name: Enable FLAG_SECURE (no screenshots / recording)
         run: |
           cat > android/app/src/main/java/com/timevault/app/MainActivity.java <<'EOF'
