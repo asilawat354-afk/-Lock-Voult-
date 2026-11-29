@@ -258,6 +258,11 @@ $('#kp').innerHTML=[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':
 $('#kp').onclick=e=>{const k=e.target.closest('[data-k]');if(!k)return;pb=k.dataset.k==='⌫'?pb.slice(0,-1):(pb+k.dataset.k).slice(0,4);dots();
  if(pb.length===4){if(H(pb+S.pin.s)===S.pin.h){$('#pg').classList.remove('on');pb=''}else{dots(1);setTimeout(()=>{pb='';dots()},400)}}};
 /* ---------- events ---------- */
+async function expo(){const name='time-vault-backup-'+new Date().toISOString().slice(0,10)+'.json',data=JSON.stringify(S),P=window.Capacitor&&window.Capacitor.Plugins;
+ const done=()=>{S.bk=Date.now();save();setSheet();toast('बैकअप तैयार — इसे सुरक्षित रखें')};
+ if(P&&P.Filesystem&&P.Share){try{const r=await P.Filesystem.writeFile({path:name,data,directory:'CACHE',encoding:'utf8'});await P.Share.share({title:'Time Vault बैकअप',url:r.uri,dialogTitle:'बैकअप कहाँ सेव करें?'});return done()}catch(e){return toast(/cancel/i.test(String(e&&e.message||e))?'बैकअप रद्द हुआ':'एक्सपोर्ट नहीं हो सका')}}
+ try{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));l.download=name;document.body.appendChild(l);l.click();l.remove();done()}catch{toast('एक्सपोर्ट नहीं हो सका')}}
+
 const theme=()=>{document.documentElement.dataset.theme=S.th;document.querySelector('meta[name=theme-color]').content=S.th==='dark'?'#0c0f14':'#f6f7f9'};
 document.addEventListener('click',async e=>{
  const p=e.target.closest('[data-p]');if(p&&D.length&&$('#wd')){const[d,h,m]=p.dataset.p.split(',').map(Number);D[0].go(d);D[1].go(h);D[2].go(m);return}
@@ -273,7 +278,7 @@ document.addEventListener('click',async e=>{
  
  case'gen':case'genpin':{const w=$('#pw');w.value=gen(a==='genpin');w.type='text';arm=0;break}
  case'eyepw':{const w=$('#pw');w.type=w.type==='password'?'text':'password';break}
- case'exp':{const u=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='time-vault-backup-'+new Date().toISOString().slice(0,10)+'.json';l.click();S.bk=Date.now();save();setSheet();toast('बैकअप सेव हुआ — इसे सुरक्षित रखें');break}
+ case'exp':await expo();break;
  case'imp':$('#fi').click();break;case'th':S.th=S.th==='dark'?'light':'dark';save();theme();setSheet();break;
  case'pinset':{const v=$('#pn').value;if(!/^\d{4}$/.test(v))return toast('ठीक 4 अंक दर्ज करें');const s=uid();S.pin={s,h:H(v+s)};save();setSheet();toast('ऐप पिन चालू');break}
  case'pinoff':S.pin=null;save();setSheet();toast('ऐप पिन बंद');break}});
