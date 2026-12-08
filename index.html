@@ -57,6 +57,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #pop.on{display:flex}.pb{display:flex;height:40px;white-space:nowrap}
 .pb button{height:100%;padding:0 12px;font-size:12.5px;font-weight:650;border-radius:0}.pb button:active{background:var(--hv)}
 .pb .rs{color:var(--rs)}.pb .ac svg{color:var(--ac)}.pb .pi{width:36px;padding:0;color:var(--t3)}.pb .pi.on{color:var(--ac);background:color-mix(in srgb,var(--ac) 12%,transparent)}
+.ok{color:var(--gr)}.bad2{color:var(--rs)}
 .vd{width:1px;background:var(--bd);flex:none}
 .pd{display:none;padding:8px 12px;font-size:11.5px;color:var(--t2);border-top:1px solid var(--bd);max-width:250px;line-height:1.5}.pd.on{display:block}.pd .rs{color:var(--rs)}
 /* sheets */
@@ -100,7 +101,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 </style></head><body>
 <div class="app" id="app">
   <div class="bar"><div class="brand"><svg id="logo"></svg>Time Vault <span class="chip" id="chip">सुरक्षित</span></div>
-    <div class="acts"><button class="ib" data-a="info" id="bi"></button><button class="ib" data-a="trash" id="bt"><b id="tc">0</b></button><button class="ib" data-a="set" id="bs"></button></div></div>
+    <div class="acts"><button class="ib" data-a="info" id="bi"></button><button class="ib" data-a="bell" id="bb"><b id="bc" style="display:none">0</b></button><button class="ib" data-a="trash" id="bt"><b id="tc">0</b></button><button class="ib" data-a="set" id="bs"></button></div></div>
   <div class="tabs"><button class="tab on" data-f="a">सभी <span class="cnt" id="cA">0</span></button><button class="tab" data-f="l">लॉक <span class="cnt" id="cL">0</span></button><button class="tab" data-f="u">खुले <span class="cnt" id="cU">0</span></button></div>
   <div class="list" id="list"></div>
   <button class="fab" data-a="add" id="fab"></button>
@@ -123,13 +124,14 @@ gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9
 plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M18 6L6 18M6 6l12 12"/>',
 undo:'<path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 102.1-9.4L1 10"/>',
 time:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/>',
-shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'};
+bell:'<path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0"/>',shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'};
 const I=n=>`<svg viewBox="0 0 24 24">${P[n]}</svg>`;
-[['logo','shield'],['bi','info'],['bt','trash'],['bs','gear'],['fab','plus'],['bx','x'],['pgi','lock']].forEach(([i,n])=>{const e=$('#'+i);e.insertAdjacentHTML('afterbegin',I(n))});
+[['logo','shield'],['bi','info'],['bb','bell'],['bt','trash'],['bs','gear'],['fab','plus'],['bx','x'],['pgi','lock']].forEach(([i,n])=>{const e=$('#'+i);e.insertAdjacentHTML('afterbegin',I(n))});
 /* ---------- state & crypto ---------- */
 const rk=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
 let S=(()=>{try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.k)return r}catch{}return{k:rk(),v:[],t:[],pin:null,g:Date.now(),th:'dark',bk:0}})();
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{toast('सेव नहीं हो सका')}};
+S.cfg=S.cfg||{url:'',tok:'',drive:1,local:1};S.lg=S.lg||[];S.seen=S.seen||0;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{toast('सेव नहीं हो सका')};try{const h=hsh();if(h!==lh){lh=h;sched()}}catch{}};
 const b2u=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0)),u2b=u=>btoa(String.fromCharCode(...u));
 const SUB=!!(window.crypto&&crypto.subtle);
 async function enc(p){const kb=b2u(S.k),d=new TextEncoder().encode(p);
@@ -162,6 +164,7 @@ function render(){
  const n=eff(),T=tam();S.t=S.t.filter(t=>Date.now()-t.d<30*864e5);
  const L=S.v.filter(v=>n<v.u).length;
  $('#cA').textContent=S.v.length;$('#cL').textContent=L;$('#cU').textContent=S.v.length-L;$('#tc').textContent=S.t.length;$('#tc').style.display=S.t.length?'flex':'none';
+ {const u=bad()?'!':S.lg.filter(x=>!x.ok&&x.t>S.seen).length,e=$('#bc');e.textContent=u;e.style.display=u?'flex':'none';e.style.background=bad()?'var(--rs)':'var(--am)'}
  const c=$('#chip');c.textContent=T?'घड़ी छेड़छाड़':'सुरक्षित';c.classList.toggle('bad',T);
  const a=S.v.filter(v=>flt==='a'||(flt==='l')===(n<v.u));
  $('#list').innerHTML=a.length?a.map(v=>card(v,n,T&&n<v.u)).join(''):`<div class="empty">${I('shield')}<div>${flt==='a'?'कोई वॉल्ट नहीं — + दबाकर पहला पासवर्ड लॉक करें।':'इस सूची में कुछ नहीं है।'}</div></div>`;
@@ -175,7 +178,7 @@ setInterval(()=>{const T=tam();if(!T&&Date.now()>S.g)S.g=Date.now();
  for(const id in rev){const e=document.querySelector(`[data-rv="${id}"]`);if(e)e.textContent=Math.ceil((rev[id].e-Date.now())/1e3)+'s'}
  if(Math.floor(Date.now()/1e3)%5===0)save()},1000);
 const hideAll=()=>{if(Object.keys(rev).length){rev={};render()}};
-document.addEventListener('visibilitychange',()=>{document.hidden?hideAll():render()});window.addEventListener('blur',hideAll);window.addEventListener('pagehide',hideAll);
+document.addEventListener('visibilitychange',()=>{document.hidden?hideAll():(render(),bad()&&backup())});window.addEventListener('blur',hideAll);window.addEventListener('pagehide',hideAll);
 /* no-copy guard on revealed passwords */
 ['copy','cut','contextmenu','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target.closest&&e.target.closest('.sec')){e.preventDefault();if(e.clipboardData)e.clipboardData.setData('text/plain','')}},true));
 /* hook for the Android APK wrapper: it can expose window.TVSecure.set(true) to enable FLAG_SECURE (blocks screenshots, recording, recents preview) */
@@ -247,6 +250,11 @@ function perm(id){const w=WORDS[Math.floor(Math.random()*WORDS.length)];
 /* ---------- settings (5B split) + info ---------- */
 function setSheet(){sheet('सेटिंग्स',`<div class="strip"><h3>${I('shield')}सुरक्षा</h3><div class="pills"><span class="pl">${SUB?'AES-256-GCM':'बेसिक एन्क्रिप्शन'}</span><span class="pl">पिन: ${S.pin?'चालू':'बंद'}</span><span class="pl">वॉल्ट: ${S.v.length}</span></div>
  ${S.pin?`<div class="pair"><button class="btn rs" data-a="pinoff">पिन हटाएँ</button></div>`:`<div class="pair"><input class="fld" id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-अंक का पिन"><button class="btn" data-a="pinset" style="flex:none">सेट करें</button></div>`}</div>
+ <div class="strip"><h3>${I('copy')}लोकल फ़ोल्डर</h3><p>${S.cfg.fn?'चुना हुआ: <b>'+esc(S.cfg.fn)+'</b>':'अभी फ़ोल्डर नहीं चुना (ऐप का डिफ़ॉल्ट फ़ोल्डर चल रहा है)'}</p><div class="pair"><button class="btn" data-a="pickf">${S.cfg.fn?'फ़ोल्डर बदलें':'फ़ोल्डर चुनें'}</button><button class="btn" data-a="rsf">फ़ोल्डर से रीस्टोर</button></div></div>
+ <div class="strip"><h3>${I('time')}ऑटो बैकअप</h3><p>हर बदलाव के कुछ सेकंड बाद अपने-आप सेव होता है। Drive के लिए Apps Script का URL और सीक्रेट कोड डालिए।</p>
+ <input class="fld" id="au" placeholder="Apps Script वेब-ऐप URL" value="${esc(S.cfg.url)}"><input class="fld" id="at" type="password" placeholder="सीक्रेट कोड" style="margin-top:6px" value="${esc(S.cfg.tok)}">
+ <div class="pair" style="margin-top:6px"><button class="btn" data-a="cfgsave">सेव करें</button><button class="btn" data-a="bnow">अभी बैकअप</button></div>
+ <div class="pair" style="margin-top:6px"><button class="btn" data-a="tl">लोकल: ${S.cfg.local?'चालू':'बंद'}</button><button class="btn" data-a="td">Drive: ${S.cfg.drive?'चालू':'बंद'}</button></div></div>
  <div class="strip"><h3>${I('copy')}बैकअप</h3><p>${S.bk?'पिछला बैकअप: '+fmt(S.bk):'अभी तक बैकअप नहीं लिया।'}</p><div class="pair"><button class="btn" data-a="exp">एक्सपोर्ट</button><button class="btn" data-a="imp">इम्पोर्ट</button></div><input type="file" id="fi" accept=".json" hidden></div>
  <div class="strip"><h3>${I('gear')}थीम</h3><div class="pair"><button class="btn" data-a="th">${S.th==='dark'?'लाइट थीम':'डार्क थीम'} पर जाएँ</button></div></div>`);
  $('#fi').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!j.k||!Array.isArray(j.v))throw 0;if(!confirm('मौजूदा डेटा बदल जाएगा। जारी रखें?'))return;S={...S,...j};save();closeSh();theme();render();toast('बैकअप इम्पोर्ट हुआ')}catch{toast('अमान्य बैकअप फ़ाइल')}}}
@@ -257,8 +265,34 @@ function dots(e){$('#dots').className='dots'+(e?' err':'');$('#dots').innerHTML=
 $('#kp').innerHTML=[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-k="${k}">${k}</button>`).join('');
 $('#kp').onclick=e=>{const k=e.target.closest('[data-k]');if(!k)return;pb=k.dataset.k==='⌫'?pb.slice(0,-1):(pb+k.dataset.k).slice(0,4);dots();
  if(pb.length===4){if(H(pb+S.pin.s)===S.pin.h){$('#pg').classList.remove('on');pb=''}else{dots(1);setTimeout(()=>{pb='';dots()},400)}}};
+/* ---------- auto backup engine ---------- */
+const snap=()=>{const{lg,cfg,seen,...r}=S;return JSON.stringify(r)};
+const hsh=()=>H(JSON.stringify([S.v,S.t,S.pin,S.k,S.th]));
+let lh=hsh(),bt,bz=0;
+const sched=()=>{clearTimeout(bt);bt=setTimeout(()=>backup(),4000)};
+function bad(){const l=S.lg.find(x=>x.w==='D');return !!(S.cfg.drive&&S.cfg.url&&l&&!l.ok)}
+function log(w,ok,m){S.lg.unshift({t:Date.now(),w,ok,m});S.lg=S.lg.slice(0,40)}
+const TF=()=>{const C=window.Capacitor;if(!C)return null;try{return(C.Plugins&&C.Plugins.TVFolder)||(TF.c=TF.c||C.registerPlugin('TVFolder'))}catch{return null}};
+const tsn=()=>{const n=new Date();return n.getFullYear()+'-'+p2(n.getMonth()+1)+'-'+p2(n.getDate())+'_'+p2(n.getHours())+'-'+p2(n.getMinutes())+'-'+p2(n.getSeconds())};
+async function localSave(d){const T=TF();if(T&&S.cfg.fn){const st=await T.status();if(!st.ok)throw'perm';await T.write({name:'timevault_'+tsn()+'.json',data:d,keep:15});return'FOLDER'}
+ const P=window.Capacitor&&window.Capacitor.Plugins;if(!(P&&P.Filesystem))throw 0;const n=new Date(),ts=n.getFullYear()+'-'+p2(n.getMonth()+1)+'-'+p2(n.getDate())+'_'+p2(n.getHours())+'-'+p2(n.getMinutes())+'-'+p2(n.getSeconds());
+ for(const dir of['DOCUMENTS','EXTERNAL']){try{await P.Filesystem.writeFile({path:'TimeVault/timevault_'+ts+'.json',data:d,directory:dir,encoding:'utf8',recursive:true});
+  try{const l=await P.Filesystem.readdir({path:'TimeVault',directory:dir}),a=l.files.map(x=>x.name||x).filter(x=>/^timevault_.*\.json$/.test(x)).sort().reverse();for(const x of a.slice(15))await P.Filesystem.deleteFile({path:'TimeVault/'+x,directory:dir})}catch{}
+  return dir}catch(e){}}throw 1}
+async function backup(){if(bz)return;bz=1;const d=snap(),c=S.cfg;let any=0;
+ if(c.local){any=1;try{const r=await localSave(d);log('L',1,r==='FOLDER'?'चुने फ़ोल्डर में सेव ('+S.cfg.fn+')':r==='DOCUMENTS'?'Documents/TimeVault में सेव':'ऐप-फ़ोल्डर में सेव (Documents में अनुमति नहीं)')}catch(e){log('L',0,e==='perm'?'फ़ोल्डर की अनुमति खो गई — सेटिंग्स में फिर चुनें':'लोकल सेव नहीं हो सका')}}
+ if(c.drive&&c.url){any=1;try{const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({t:c.tok,d:JSON.parse(d)})}),j=await r.json();if(!j.ok)throw j.e||'err';log('D',1,'Drive में सेव: '+j.name)}catch(e){log('D',0,e==='token'?'गलत सीक्रेट कोड':'Drive में सेव नहीं हुआ (नेट या URL जाँचें)');toast('Drive बैकअप नहीं हुआ — घंटी में देखें और एक्सपोर्ट करें')}}
+ bz=0;if(!any)return;save();render();if($('#sh').classList.contains('on')&&$('#st').textContent==='बैकअप इतिहास')bellSheet()}
+function bellSheet(){S.seen=Date.now();save();render();
+ sheet('बैकअप इतिहास',(bad()?`<div class="strip" style="border-color:var(--rs)"><p><b class="bad2">Drive बैकअप नहीं हो पाया।</b> कृपया अभी खुद एक्सपोर्ट कर लें।</p><div class="pair"><button class="btn" data-a="exp">एक्सपोर्ट करें</button><button class="btn" data-a="retry">दोबारा कोशिश</button></div></div>`:'')+
+ `<div class="strip">${S.lg.length?S.lg.map(x=>`<div class="tr"><div><b class="${x.ok?'ok':'bad2'}">${x.ok?'✓':'✗'} ${x.w==='D'?'Google Drive':'लोकल फ़ोल्डर'}</b><small>${esc(x.m)}</small></div><small>${fmt(x.t)}</small></div>`).join(''):'<p>अभी कोई बैकअप नहीं हुआ। सेटिंग्स → ऑटो बैकअप में चालू कीजिए।</p>'}</div>`)}
+window.addEventListener('online',()=>{if(bad())backup()});
+let RF=[];
+async function pickF(){const T=TF();if(!T)return toast('यह सुविधा सिर्फ़ ऐप में चलती है');try{const r=await T.pick();S.cfg.fn=r.name||'चुना हुआ फ़ोल्डर';save();setSheet();toast('फ़ोल्डर चुना गया');backup()}catch(e){toast(/cancel/i.test(String(e&&e.message||e))?'फ़ोल्डर चुनना रद्द हुआ':'फ़ोल्डर नहीं चुन सके')}}
+async function restF(){const T=TF();if(!T||!S.cfg.fn)return toast('पहले फ़ोल्डर चुनें');try{const r=await T.list();RF=r.files;sheet('फ़ोल्डर से रीस्टोर',RF.length?`<div class="strip">${RF.map((f,i)=>`<div class="tr"><div><b>${esc(f.name.replace(/^timevault_(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-(\d\d)\.json$/,'$1 $2:$3:$4'))}</b></div><button class="btn" data-a="rsone" data-i="${i}" style="flex:none;height:32px">वापस लाएँ</button></div>`).join('')}</div>`:'<div class="empty"><div>फ़ोल्डर में कोई बैकअप फ़ाइल नहीं मिली।</div></div>')}catch{toast('फ़ोल्डर पढ़ नहीं सके — फिर चुनें')}}
+async function restOne(i){const T=TF();try{const r=await T.read({uri:RF[i].uri}),j=JSON.parse(r.data);if(!j.k||!Array.isArray(j.v))throw 0;if(!confirm('मौजूदा वॉल्ट इस बैकअप से बदल जाएँगे। जारी रखें?'))return;const g=S.g;S={...S,...j};S.g=Math.max(g,S.g||0);save();closeSh();theme();render();toast('बैकअप से रीस्टोर हुआ')}catch{toast('यह फ़ाइल पढ़ी नहीं जा सकी')}}
 /* ---------- events ---------- */
-async function expo(){const name='time-vault-backup-'+new Date().toISOString().slice(0,10)+'.json',data=JSON.stringify(S),P=window.Capacitor&&window.Capacitor.Plugins;
+async function expo(){const name='time-vault-backup-'+new Date().toISOString().slice(0,10)+'.json',data=snap(),P=window.Capacitor&&window.Capacitor.Plugins;
  const done=()=>{S.bk=Date.now();save();setSheet();toast('बैकअप तैयार — इसे सुरक्षित रखें')};
  if(P&&P.Filesystem&&P.Share){try{const r=await P.Filesystem.writeFile({path:name,data,directory:'CACHE',encoding:'utf8'});await P.Share.share({title:'Time Vault बैकअप',url:r.uri,dialogTitle:'बैकअप कहाँ सेव करें?'});return done()}catch(e){return toast(/cancel/i.test(String(e&&e.message||e))?'बैकअप रद्द हुआ':'एक्सपोर्ट नहीं हो सका')}}
  try{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));l.download=name;document.body.appendChild(l);l.click();l.remove();done()}catch{toast('एक्सपोर्ट नहीं हो सका')}}
@@ -270,7 +304,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b||(b.dataset.a!=='more'&&b.dataset.a!=='pinfo'))hidePop();if(e.target===$('#sh'))return closeSh();if(!b)return;
  const a=b.dataset.a,id=b.dataset.id;
  switch(a){
- case'add':durSheet('new');break;case'close':closeSh();break;case'info':infoSheet();break;case'trash':trashSheet();break;case'set':setSheet();break;
+ case'add':durSheet('new');break;case'close':closeSh();break;case'info':infoSheet();break;case'bell':bellSheet();break;case'pickf':pickF();break;case'rsf':restF();break;case'rsone':restOne(+b.dataset.i);break;case'retry':backup();break;case'cfgsave':S.cfg.url=$('#au').value.trim();S.cfg.tok=$('#at').value.trim();save();toast('सेटिंग सेव हुई');break;case'bnow':if(!S.cfg.local&&!(S.cfg.drive&&S.cfg.url))return toast('पहले लोकल या Drive चालू करें');toast('बैकअप चल रहा है…');S.cfg.url=$('#au').value.trim();S.cfg.tok=$('#at').value.trim();await backup();toast(bad()?'Drive बैकअप नहीं हुआ':'बैकअप पूरा');break;case'tl':S.cfg.local=S.cfg.local?0:1;save();setSheet();break;case'td':S.cfg.drive=S.cfg.drive?0:1;save();setSheet();break;case'trash':trashSheet();break;case'set':setSheet();break;
  case'more':pop(b,id);break;case'pinfo':$('#pd').classList.toggle('on');b.classList.toggle('on');break;case'ext':durSheet('ext',id);break;
  case'relock':try{durSheet('relock',id,await dec(S.v.find(v=>v.id===id).e))}catch{toast('डिक्रिप्ट नहीं हो सका')}break;
  case'del':del(id);break;case'rest':restore(id);break;case'perm':perm(id);break;case'go':go();break;
