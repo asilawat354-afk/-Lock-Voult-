@@ -22,21 +22,10 @@ jobs:
           mkdir -p assets
           cp icon-only.png icon-foreground.png icon-background.png splash.png splash-dark.png assets/
           npx @capacitor/assets generate --android --iconBackgroundColor '#0c0f14' --splashBackgroundColor '#0c0f14'
-      - name: Enable FLAG_SECURE (no screenshots / recording)
+      - name: Add native code (FLAG_SECURE and folder plugin)
         run: |
-          cat > android/app/src/main/java/com/timevault/app/MainActivity.java <<'EOF'
-          package com.timevault.app;
-          import android.os.Bundle;
-          import android.view.WindowManager;
-          import com.getcapacitor.BridgeActivity;
-          public class MainActivity extends BridgeActivity {
-            @Override
-            public void onCreate(Bundle savedInstanceState) {
-              getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE);
-              super.onCreate(savedInstanceState);
-            }
-          }
-          EOF
+          cp MainActivity.java TVFolderPlugin.java android/app/src/main/java/com/timevault/app/
+          sed -i '0,/^dependencies {/s//dependencies {\n    implementation "androidx.documentfile:documentfile:1.0.1"/' android/app/build.gradle
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
