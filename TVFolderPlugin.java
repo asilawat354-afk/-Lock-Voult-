@@ -29,8 +29,17 @@ public class TVFolderPlugin extends Plugin {
     return getContext().getSharedPreferences("tvfolder", Context.MODE_PRIVATE);
   }
 
-  private DocumentFile root() {
-    String u = prefs().getString("uri", null);
+  private int slotOf(PluginCall c) {
+    Integer v = c.getInt("slot", 1);
+    return v == null ? 1 : v;
+  }
+
+  private String key(int slot) {
+    return slot == 2 ? "uri2" : "uri";
+  }
+
+  private DocumentFile root(int slot) {
+    String u = prefs().getString(key(slot), null);
     if (u == null) return null;
     Uri uri = Uri.parse(u);
     boolean ok = false;
@@ -42,14 +51,15 @@ public class TVFolderPlugin extends Plugin {
     return (d != null && d.exists() && d.canWrite()) ? d : null;
   }
 
-  private JSObject info() {
+  private JSObject info(int slot) {
     JSObject o = new JSObject();
-    DocumentFile d = root();
+    DocumentFile d = root(slot);
     if (d == null) {
       o.put("ok", false);
     } else {
       o.put("ok", true);
       o.put("name", d.getName() == null ? "" : d.getName());
+      o.put("auth", d.getUri().getAuthority());
     }
     return o;
   }
@@ -66,7 +76,7 @@ public class TVFolderPlugin extends Plugin {
 
   @PluginMethod
   public void status(PluginCall call) {
-    call.resolve(info());
+    call.resolve(info(slotOf(call)));
   }
 
   @PluginMethod
@@ -93,8 +103,9 @@ public class TVFolderPlugin extends Plugin {
       getContext()
         .getContentResolver()
         .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-      prefs().edit().putString("uri", uri.toString()).apply();
-      call.resolve(info());
+      int slot = slotOf(call);
+      prefs().edit().putString(key(slot), uri.toString()).apply();
+      call.resolve(info(slot));
     } catch (Exception e) {
       call.reject("perm: " + e.getMessage());
     }
@@ -106,7 +117,7 @@ public class TVFolderPlugin extends Plugin {
     String data = call.getString("data");
     Integer keepObj = call.getInt("keep", 15);
     int keep = keepObj == null ? 15 : keepObj;
-    DocumentFile d = root();
+    DocumentFile d = root(slotOf(call));
     if (d == null || name == null || data == null) {
       call.reject("nofolder");
       return;
@@ -132,7 +143,7 @@ public class TVFolderPlugin extends Plugin {
 
   @PluginMethod
   public void list(PluginCall call) {
-    DocumentFile d = root();
+    DocumentFile d = root(slotOf(call));
     if (d == null) {
       call.reject("nofolder");
       return;
@@ -152,7 +163,7 @@ public class TVFolderPlugin extends Plugin {
   @PluginMethod
   public void read(PluginCall call) {
     String u = call.getString("uri");
-    String base = prefs().getString("uri", "");
+    String base = prefs().getString(key(slotOf(call)), "");
     if (u == null || !u.startsWith(base)) {
       call.reject("uri");
       return;
