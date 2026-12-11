@@ -151,9 +151,11 @@ const I=n=>`<svg viewBox="0 0 24 24">${P[n]}</svg>`;
 /* ---------- state & crypto ---------- */
 const rk=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
 let S=(()=>{try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.k)return r}catch{}return{k:rk(),v:[],t:[],pin:null,g:Date.now(),th:'dark',bk:0}})();
-S.cfg=S.cfg||{url:'',tok:'',drive:1,local:1};S.lg=S.lg||[];S.fl=S.fl||[];S.seen=S.seen||0;
+S.cfg=Object.assign({url:'',tok:'',drive:1,local:1,bpk:''},S.cfg||{});
+S.lg=S.lg||[];S.fl=S.fl||[];S.seen=S.seen||0;S.lhL=S.lhL||'';S.lhD=S.lhD||'';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{toast('सेव नहीं हो सका')};try{const h=hsh();if(h!==lh){lh=h;sched()}}catch{}};
-const b2u=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0)),u2b=u=>btoa(String.fromCharCode(...u));
+const b2u=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+const u2b=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)};
 const SUB=!!(window.crypto&&crypto.subtle);
 async function enc(p){const kb=b2u(S.k),d=new TextEncoder().encode(p);
  if(SUB){const iv=crypto.getRandomValues(new Uint8Array(12)),k=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['encrypt']);return'g:'+u2b(iv)+':'+u2b(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},k,d)))}
@@ -163,6 +165,40 @@ async function dec(s){const kb=b2u(S.k);
  const[,iv,ct]=s.split(':'),k=await crypto.subtle.importKey('raw',kb,'AES-GCM',false,['decrypt']);
  return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b2u(iv)},k,b2u(ct)))}
 const H=s=>{let a=3735928559,b=1103547991;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^a>>>16,2246822507)^Math.imul(b^b>>>13,3266489909);b=Math.imul(b^b>>>16,2246822507)^Math.imul(a^a>>>13,3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(36)};
+/* ---------- backup encryption (Improvement 6) ---------- */
+function xSeed(pwd,sb){let k=pwd+':'+sb;for(let i=0;i<2000;i++)k=H(k+':'+i);return k}
+function xCrypt(bytes,seed){const out=new Uint8Array(bytes.length);let blk='',bi=0,pos=0;
+ for(let i=0;i<bytes.length;i++){if(pos>=blk.length){blk=H(seed+':'+(bi++))+H('k:'+seed+':'+bi);pos=0}out[i]=bytes[i]^blk.charCodeAt(pos++)}return out}
+async function packBackup(raw){
+ const pwd=S.cfg.bpk;if(!pwd)return raw;
+ const d=new TextEncoder().encode(raw),salt=crypto.getRandomValues(new Uint8Array(16));
+ if(SUB){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pwd),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,d));
+  return JSON.stringify({tv_enc:1,m:'g',s:u2b(salt),iv:u2b(iv),ct:u2b(ct),v:S.v.length});
+ }
+ const sb=u2b(salt),seed=xSeed(pwd,sb),ct=xCrypt(d,seed);
+ return JSON.stringify({tv_enc:1,m:'x',s:sb,mac:H(seed+':'+raw),ct:u2b(ct),v:S.v.length});
+}
+async function decBackup(obj,pwd){
+ if(obj.m==='g'){
+  if(!SUB)throw'NOSUB';
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pwd),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b2u(obj.s),iterations:100000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  try{
+   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b2u(obj.iv)},key,b2u(obj.ct));
+   return JSON.parse(new TextDecoder().decode(pt));
+  }catch{throw'BADPW'}
+ }
+ if(obj.m==='x'){
+  const seed=xSeed(pwd,obj.s),raw=new TextDecoder().decode(xCrypt(b2u(obj.ct),seed));
+  if(H(seed+':'+raw)!==obj.mac)throw'BADPW';
+  return JSON.parse(raw);
+ }
+ throw'INVALID';
+}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
 /* ---------- time helpers + clock guard ---------- */
@@ -199,7 +235,11 @@ setInterval(()=>{const T=tam();if(!T&&Date.now()>S.g)S.g=Date.now();
  for(const id in rev){const e=document.querySelector(`[data-rv="${id}"]`);if(e)e.textContent=Math.ceil((rev[id].e-Date.now())/1e3)+'s'}
  if(Math.floor(Date.now()/1e3)%5===0)save()},1000);
 const hideAll=()=>{if(Object.keys(rev).length){rev={};render()}};
-document.addEventListener('visibilitychange',()=>{document.hidden?hideAll():(render(),bad()&&backup())});window.addEventListener('blur',hideAll);window.addEventListener('pagehide',hideAll);
+/* Improvement 1: Flush dirty backup immediately on hide/pagehide & catch up on resume */
+const flushBk=()=>{if(dirty()){clearTimeout(bt);backup()}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hideAll();flushBk()}else{render();if(bad()||dirty())backup()}});
+window.addEventListener('blur',hideAll);
+window.addEventListener('pagehide',()=>{hideAll();flushBk()});
 /* no-copy guard on revealed passwords */
 ['copy','cut','contextmenu','selectstart','dragstart'].forEach(ev=>document.addEventListener(ev,e=>{if(e.target.closest&&e.target.closest('.sec')){e.preventDefault();if(e.clipboardData)e.clipboardData.setData('text/plain','')}},true));
 /* hook for the Android APK wrapper: it can expose window.TVSecure.set(true) to enable FLAG_SECURE (blocks screenshots, recording, recents preview) */
@@ -207,10 +247,10 @@ const secure=on=>{try{window.TVSecure&&window.TVSecure.set(on)}catch{}};secure(t
 /* ---------- toast / sheet ---------- */
 let tt;function toast(m,act,fn){clearTimeout(tt);$('#tm').textContent=m;const b=$('#tb');b.style.display=act?'':'none';b.textContent=act||'';b.onclick=()=>{$('#tt').classList.remove('on');fn&&fn()};$('#tt').classList.add('on');tt=setTimeout(()=>$('#tt').classList.remove('on'),act?6000:2600)}
 function sheet(t,h){$('#st').textContent=t;$('#sb').innerHTML=h;$('#sh').classList.add('on')}
-function closeSh(){$('#sh').classList.remove('on');ctx=null;arm=0}
+function closeSh(){$('#sh').classList.remove('on');ctx=null;arm=0;pendDec=null}
 async function copy(t){try{await navigator.clipboard.writeText(t)}catch{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('कॉपी हो गया')}
 /* ---------- gesture wheel + duration sheet ---------- */
-let ctx=null,arm=0;
+let ctx=null,arm=0,pendDec=null;
 let D=[];
 class Drum{constructor(el,mx,loop,init,cb){this.el=el;this.mx=mx;this.loop=loop;this.cb=cb;this.pos=init;this.v=init;this.sl=[];el.innerHTML='';
  for(let i=-3;i<=3;i++){const d=document.createElement('div');d.className='di';el.appendChild(d);this.sl.push([i,d])}
@@ -272,47 +312,137 @@ function perm(id){const w=WORDS[Math.floor(Math.random()*WORDS.length)];
 const sw=(on,a)=>`<button class="swt ${on?'on':''}" data-a="${a}" aria-label="चालू या बंद"><i></i></button>`;
 const R=(i,t,sb,r,a)=>`<div class="ls" ${a?`data-a="${a}"`:''}><div class="ic">${I(i)}</div><div class="t"><b>${t}</b><small>${sb}</small></div>${r||''}</div>`;
 const back=`<button class="back" data-a="back">${I('left')}सेटिंग्स</button>`;
-const refresh=()=>{const t=$('#st').textContent;t==='फ़ोन का फ़ोल्डर'?pgFolder():t==='Google Drive'?pgDrive():setSheet()};
-function setSheet(){const c=S.cfg,b=bad();sheet('सेटिंग्स',`
+const refresh=()=>{const t=$('#st').textContent;t==='फ़ोन का फ़ोल्डर'?pgFolder():t==='Google Drive'?pgDrive():t==='बैकअप पासवर्ड'?pgBpk():setSheet()};
+function setSheet(){const c=S.cfg;sheet('सेटिंग्स',`
  <div class="sec2">सुरक्षा</div><div class="gl">
  ${R('lock','ऐप पिन',S.pin?'ऐप खोलने पर पिन माँगा जाएगा':'ऐप खोलने पर पिन नहीं माँगा जाता',`<span class="v">${S.pin?'चालू':'बंद'}</span>${I('ch')}`,'pgpin')}</div>
  <div class="sec2">ऑटो बैकअप</div><div class="gl">
- ${R('folder','फ़ोन के फ़ोल्डर में',(c.fn||c.fn2)?[c.fn,c.fn2].filter(Boolean).map(esc).join(' + '):'फ़ोल्डर नहीं चुना (ऐप का अपना फ़ोल्डर)',sw(c.local,'tl')+I('ch'),'pgf')}
- ${R('cloud','Google Drive (Apps Script)',c.url?'URL डला हुआ है':'URL और सीक्रेट कोड डालना बाकी',sw(c.drive,'td')+I('ch'),'pgd')}</div>
+ ${R('folder','फ़ोन के फ़ोल्डर में',(c.fn||c.fn2)?[c.fn,c.fn2].filter(Boolean).map(esc).join(' + '):'फ़ोल्डर नहीं चुना (डिफ़ॉल्ट TimeVault फ़ोल्डर)',sw(c.local,'tl')+I('ch'),'pgf')}
+ ${R('cloud','Google Drive (Apps Script)',c.url?'URL डला हुआ है':'URL और सीक्रेट कोड डालना बाकी',sw(c.drive,'td')+I('ch'),'pgd')}
+ ${R('shield','बैकअप पासवर्ड',c.bpk?'बैकअप फ़ाइलें पासवर्ड से लॉक होकर सेव होती हैं':'बंद (बैकअप फ़ाइल बिना पासवर्ड सेव होगी)',`<span class="v">${c.bpk?'चालू':'बंद'}</span>${I('ch')}`,'pgbpk')}</div>
  <div class="sec2">मैन्युअल बैकअप</div><div class="gl">
  ${R('fileup','Export (.json)',S.bk?'पिछला: '+fmt(S.bk):'अभी तक नहीं किया',I('ch'),'exp')}
  ${R('file','Import (.json)','फ़ाइल से वॉल्ट वापस लाएँ',I('ch'),'imp')}</div><input type="file" id="fi" accept=".json" hidden>
  <div class="sec2">दिखावट</div><div class="gl">${R('sun','थीम','डार्क और लाइट के बीच बदलें',`<span class="v">${S.th==='dark'?'डार्क':'लाइट'}</span>`,'th')}</div>`);
- $('#fi').onchange=async e=>{try{const fo=e.target.files[0],j=JSON.parse(await fo.text());if(!j.k||!Array.isArray(j.v))throw 0;if(!confirm('मौजूदा डेटा बदल जाएगा। जारी रखें?'))return;const kf=S.fl,pr={t:Date.now(),d:snap()};S={...S,...j};S.pre=pr;S.fl=[{t:Date.now(),k:'I',n:fo.name,u:1},...(kf||[]).map(x=>({...x,u:0}))].slice(0,50);save();closeSh();theme();render();toast('बैकअप इम्पोर्ट हुआ','नाम कॉपी',()=>copy(fo.name))}catch{toast('अमान्य बैकअप फ़ाइल')}}}
+ $('#fi').onchange=async e=>{const fo=e.target.files[0];if(!fo)return;try{await applyBackupText(await fo.text(),'I',fo.name)}catch{toast('अमान्य बैकअप फ़ाइल')}e.target.value=''}}
 function pgPin(){sheet('ऐप पिन',back+`<div class="strip"><p>${S.pin?'ऐप पिन चालू है। ऐप खोलने पर 4-अंक का पिन माँगा जाएगा।':'4-अंक का पिन लगाइए। यह हर बार ऐप खुलने पर माँगा जाएगा।'}</p>${S.pin?'<div class="pair"><button class="btn rs" data-a="pinoff">पिन हटाएँ</button></div>':'<div class="pair"><input class="fld" id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-अंक का पिन"><button class="btn" data-a="pinset" style="flex:none">सेट करें</button></div>'}</div>`)}
+function pgBpk(){const on=!!S.cfg.bpk;sheet('बैकअप पासवर्ड',back+`<div class="strip"><div class="sh3"><h3>${I('shield')}बैकअप फ़ाइल एन्क्रिप्शन</h3><span class="v ${on?'ok':''}">${on?'चालू':'बंद'}</span></div>
+ <p>यह पासवर्ड हर ऑटो-बैकअप और Export (.json) फ़ाइल को AES-256 से लॉक कर देता है, ताकि कोई भी फ़ाइल खोलकर टाइमर से पहले पासवर्ड न निकाल सके। रीस्टोर करते समय यही पासवर्ड माँगा जाएगा — इसे सुरक्षित जगह याद रखें।</p>
+ ${on?`<div class="pair" style="margin-top:8px"><button class="btn" data-a="bpkchg">पासवर्ड बदलें</button><button class="btn rs" data-a="bpkoff">बंद करें</button></div>`:`<label class="lbl">नया बैकअप पासवर्ड (कम से कम 4 अक्षर)</label><div class="pw"><input class="fld" id="bp1" type="password" autocomplete="new-password" placeholder="मज़बूत पासवर्ड डालें"><button class="sq" data-a="eyebpk" style="height:42px">${I('eye')}</button></div><label class="lbl">दोबारा डालें</label><input class="fld" id="bp2" type="password" autocomplete="new-password" placeholder="वही पासवर्ड फिर लिखें"><button class="btn cta" data-a="bpkset">बैकअप पासवर्ड चालू करें</button>`}</div>`)}
+function pgBpkChange(){sheet('बैकअप पासवर्ड',back+`<div class="strip"><h3>${I('shield')}नया बैकअप पासवर्ड सेट करें</h3><p>नया पासवर्ड सेव होते ही ताज़ा एन्क्रिप्टेड बैकअप बन जाएगा। पुरानी फ़ाइलें पुराने पासवर्ड से ही खुलेंगी।</p>
+ <label class="lbl">नया पासवर्ड (कम से कम 4 अक्षर)</label><div class="pw"><input class="fld" id="bp1" type="password" autocomplete="new-password" placeholder="नया पासवर्ड"><button class="sq" data-a="eyebpk" style="height:42px">${I('eye')}</button></div>
+ <label class="lbl">दोबारा डालें</label><input class="fld" id="bp2" type="password" autocomplete="new-password" placeholder="वही पासवर्ड फिर लिखें">
+ <button class="btn cta" data-a="bpkset">पासवर्ड अपडेट करें</button></div>`)}
 function pgFolder(){const c=S.cfg,fc=(n,nm,tp)=>`<div class="strip"><div class="sh3"><h3>${I('folder')}फ़ोल्डर ${n}${n===2?' (वैकल्पिक)':''}</h3></div>${nm?`<p><b style="color:var(--t)">${esc(nm)}</b> · ${tp||'फ़ोन'}</p><div class="pair"><button class="btn" data-a="pickf" data-s="${n}">बदलें</button><button class="btn" data-a="rsf" data-s="${n}">रीस्टोर</button>${n===2?`<button class="btn rs" data-a="rmf2">हटाएँ</button>`:''}</div>`:`<p>अभी चुना नहीं है।</p><button class="btn" data-a="pickf" data-s="${n}" style="width:100%">${n===2?'दूसरा फ़ोल्डर जोड़ें':'फ़ोल्डर चुनें'}</button>`}</div>`;
- sheet('फ़ोन का फ़ोल्डर',back+`<div class="strip"><div class="sh3"><h3>${I('folder')}फ़ोल्डर में ऑटो-बैकअप</h3>${sw(c.local,'tl')}</div><p style="margin:0">दो फ़ोल्डर चुन सकते हैं। फ़ोल्डर चुनते समय "Drive" भी दिखता है — उसमें कोई फ़ोल्डर चुनने पर बैकअप सीधे Google Drive में जाएगा। हर बैकअप चुने हुए सभी फ़ोल्डरों में जाता है, और हर फ़ोल्डर में पिछली 15 फ़ाइलें रहती हैं।</p></div>`+fc(1,c.fn,c.ft)+fc(2,c.fn2,c.ft2))}
+ sheet('फ़ोन का फ़ोल्डर',back+`<div class="strip"><div class="sh3"><h3>${I('folder')}फ़ोल्डर में ऑटो-बैकअप</h3>${sw(c.local,'tl')}</div><p style="margin:0">दो फ़ोल्डर चुन सकते हैं। फ़ोल्डर चुनते समय "Drive" भी दिखता है — उसमें कोई फ़ोल्डर चुनने पर बैकअप सीधे Google Drive में जाएगा। हर फ़ोल्डर में 10 ताज़ा + 5 रोज़ाना (कुल 15) बैकअप सुरक्षित रहते हैं।</p></div>`+fc(1,c.fn,c.ft)+fc(2,c.fn2,c.ft2)+`<div class="strip"><div class="sh3"><h3>${I('folder')}डिफ़ॉल्ट फ़ोल्डर (TimeVault)</h3></div><p>कस्टम फ़ोल्डर न चुनने पर बैकअप Documents/TimeVault या ऐप के अपने फ़ोल्डर में सेव होता है।</p><button class="btn" data-a="rsdef" style="width:100%">डिफ़ॉल्ट फ़ोल्डर से रीस्टोर</button></div>`)}
 function pgDrive(){const c=S.cfg;sheet('Google Drive',back+`<div class="strip"><div class="sh3"><h3>${I('cloud')}Drive में ऑटो-बैकअप</h3>${sw(c.drive,'td')}</div><p>अपने Apps Script का वेब-ऐप URL और सीक्रेट कोड डालिए।</p><input class="fld" id="au" placeholder="Apps Script वेब-ऐप URL" value="${esc(c.url)}"><input class="fld" id="at" type="password" placeholder="सीक्रेट कोड" style="margin-top:6px" value="${esc(c.tok)}"><div class="pair" style="margin-top:6px"><button class="btn" data-a="cfgsave">URL सेव करें</button><button class="btn" data-a="bnow">अभी बैकअप लें</button></div></div>`)}
-function infoSheet(){sheet('गाइड',[['लॉक कैसे करें','+ दबाएँ, पासवर्ड डालें और स्क्रॉल-पहिये से अवधि चुनें। लॉक खुलने से पहले पासवर्ड नहीं दिखेगा।'],['बढ़ाना','चालू लॉक सिर्फ़ बढ़ाया जा सकता है, घटाया नहीं।'],['दिखाना','खुलने के बाद आँख दबाएँ — पासवर्ड 20 सेकंड बाद या ऐप से बाहर जाते ही छिप जाता है। इसे कॉपी नहीं किया जा सकता।'],['क्लॉक गार्ड','फ़ोन की घड़ी पीछे करने पर काउंटडाउन रुक जाता है और चेतावनी दिखती है।'],['बैकअप','साइट डेटा मिटने पर सब कुछ चला जाता है — नियमित एक्सपोर्ट करें।']].map(([a,b])=>`<div class="strip"><h3>${a}</h3><p style="margin:0">${b}</p></div>`).join(''))}
+function infoSheet(){sheet('गाइड',[['लॉक कैसे करें','+ दबाएँ, पासवर्ड डालें और स्क्रॉल-पहिये से अवधि चुनें। लॉक खुलने से पहले पासवर्ड नहीं दिखेगा।'],['बढ़ाना','चालू लॉक सिर्फ़ बढ़ाया जा सकता है, घटाया नहीं।'],['दिखाना','खुलने के बाद आँख दबाएँ — पासवर्ड 20 सेकंड बाद या ऐप से बाहर जाते ही छिप जाता है। इसे कॉपी नहीं किया जा सकता।'],['क्लॉक गार्ड','फ़ोन की घड़ी पीछे करने पर काउंटडाउन रुक जाता है और चेतावनी दिखती है।'],['बैकअप','ऑटो-बैकअप हर बदलाव को 10 ताज़ा + 5 रोज़ाना कॉपियों में रखता है। अतिरिक्त सुरक्षा के लिए सेटिंग्स में बैकअप पासवर्ड चालू कर सकते हैं।']].map(([a,b])=>`<div class="strip"><h3>${a}</h3><p style="margin:0">${b}</p></div>`).join(''))}
 /* ---------- PIN gate ---------- */
 let pb='';function gate(){if(!S.pin)return;pb='';$('#pg').classList.add('on');dots()}
 function dots(e){$('#dots').className='dots'+(e?' err':'');$('#dots').innerHTML=[0,1,2,3].map(i=>`<i class="${i<pb.length?'f':''}"></i>`).join('')}
 $('#kp').innerHTML=[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button data-k="${k}">${k}</button>`).join('');
 $('#kp').onclick=e=>{const k=e.target.closest('[data-k]');if(!k)return;pb=k.dataset.k==='⌫'?pb.slice(0,-1):(pb+k.dataset.k).slice(0,4);dots();
  if(pb.length===4){if(H(pb+S.pin.s)===S.pin.h){$('#pg').classList.remove('on');pb=''}else{dots(1);setTimeout(()=>{pb='';dots()},400)}}};
-/* ---------- auto backup engine ---------- */
-const snap=()=>{const{lg,cfg,seen,fl,pre,...r}=S;return JSON.stringify(r)};
+/* ---------- auto backup engine (Improvements 1–6) ---------- */
+const snap=()=>{const{lg,cfg,seen,fl,pre,lhL,lhD,...r}=S;return JSON.stringify(r)};
 const hsh=()=>H(JSON.stringify([S.v,S.t,S.pin,S.k,S.th]));
-let lh=hsh(),bt,bz=0;
+const hasData=()=>!!(S.v.length||S.t.length||S.pin||S.lhL||S.lhD);
+const dirtyL=()=>!!(S.cfg.local&&hasData()&&S.lhL!==hsh());
+const dirtyD=()=>!!(S.cfg.drive&&S.cfg.url&&hasData()&&S.lhD!==hsh());
+const dirty=()=>dirtyL()||dirtyD();
+let lh=hsh(),bt,bz=0,pend=0,pForce=0;
 const sched=()=>{clearTimeout(bt);bt=setTimeout(()=>backup(),4000)};
-function bad(){const l=S.lg.find(x=>x.w==='D');return !!(S.cfg.drive&&S.cfg.url&&l&&!l.ok)}
+/* Improvement 4: track both Drive AND Local failures */
+const badD=()=>{const l=S.lg.find(x=>x.w==='D');return !!(S.cfg.drive&&S.cfg.url&&l&&!l.ok)};
+const badL=()=>{const l=S.lg.find(x=>x.w==='L');return !!(S.cfg.local&&l&&!l.ok)};
+const bad=()=>badD()||badL();
 let lkb=0;function log(w,ok,m){S.lg.unshift({t:Date.now(),w,ok,m,v:S.v.length,kb:lkb});S.lg=S.lg.slice(0,40)}
 const TF=()=>{const C=window.Capacitor;if(!C)return null;try{return(C.Plugins&&C.Plugins.TVFolder)||(TF.c=TF.c||C.registerPlugin('TVFolder'))}catch{return null}};
 const tsn=()=>{const n=new Date();return n.getFullYear()+'-'+p2(n.getMonth()+1)+'-'+p2(n.getDate())+'_'+p2(n.getHours())+'-'+p2(n.getMinutes())+'-'+p2(n.getSeconds())};
-async function localSave(d){const T=TF();if(T&&(S.cfg.fn||S.cfg.fn2)){const nm='timevault_'+tsn()+'.json',er=[];for(const[sl,fn]of[[1,S.cfg.fn],[2,S.cfg.fn2]]){if(!fn)continue;try{const st=await T.status({slot:sl});if(!st.ok)throw 0;await T.write({slot:sl,name:nm,data:d,keep:15})}catch(e){er.push(sl)}}if(er.length)throw{f:er};return'FOLDER'}
- const P=window.Capacitor&&window.Capacitor.Plugins;if(!(P&&P.Filesystem))throw 0;const n=new Date(),ts=n.getFullYear()+'-'+p2(n.getMonth()+1)+'-'+p2(n.getDate())+'_'+p2(n.getHours())+'-'+p2(n.getMinutes())+'-'+p2(n.getSeconds());
- for(const dir of['DOCUMENTS','EXTERNAL']){try{await P.Filesystem.writeFile({path:'TimeVault/timevault_'+ts+'.json',data:d,directory:dir,encoding:'utf8',recursive:true});
-  try{const l=await P.Filesystem.readdir({path:'TimeVault',directory:dir}),a=l.files.map(x=>x.name||x).filter(x=>/^timevault_.*\.json$/.test(x)).sort().reverse();for(const x of a.slice(15))await P.Filesystem.deleteFile({path:'TimeVault/'+x,directory:dir})}catch{}
-  return dir}catch(e){}}throw 1}
-async function backup(){if(bz)return;bz=1;const d=snap(),c=S.cfg;let any=0;lkb=Math.max(1,Math.round(d.length/1024));
- if(c.local){any=1;try{const r=await localSave(d);log('L',1,r==='FOLDER'?'चुने फ़ोल्डर में सेव ('+[S.cfg.fn,S.cfg.fn2].filter(Boolean).join(' + ')+')':r==='DOCUMENTS'?'Documents/TimeVault में सेव':'ऐप-फ़ोल्डर में सेव (Documents में अनुमति नहीं)')}catch(e){log('L',0,e&&e.f?'फ़ोल्डर '+e.f.join(' और ')+' में सेव नहीं हो सका — सेटिंग्स में फिर चुनें':'लोकल सेव नहीं हो सका')}}
- if(c.drive&&c.url){any=1;try{const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({t:c.tok,d:JSON.parse(d)})}),j=await r.json();if(!j.ok)throw j.e||'err';log('D',1,'Drive में सेव: '+j.name)}catch(e){log('D',0,e==='token'?'गलत सीक्रेट कोड':'Drive में सेव नहीं हुआ (नेट या URL जाँचें)');toast('Drive बैकअप नहीं हुआ — घंटी में देखें और एक्सपोर्ट करें')}}
- bz=0;if(!any)return;save();render();if($('#sh').classList.contains('on')&&$('#st').textContent===BTITLE)bellSheet()}
+/* Improvement 3 & 5: filename with vault count + enc badge, and 10 recent + 5 daily retention */
+const BFILE_RE=/^timevault_(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-(\d\d)(?:_(\d+)v)?(?:_(enc))?\.json$/;
+const mkName=(vc,isEnc)=>'timevault_'+tsn()+'_'+vc+'v'+(isEnc?'_enc':'')+'.json';
+function fmtBF(name){
+ const m=name.match(BFILE_RE);if(!m)return{t:name,s:''};
+ const p=[];if(m[5]!=null)p.push(m[5]+' वॉल्ट');if(m[6])p.push('पासवर्ड लॉक');
+ return{t:`${m[1]} ${m[2]}:${m[3]}:${m[4]}`,s:p.join(' · ')};
+}
+function smartPrune(files,recent=10,daily=5){
+ const sorted=[...files].filter(x=>BFILE_RE.test(x)).sort().reverse();
+ const keep=new Set(),days=new Set();
+ for(const f of sorted.slice(0,recent)){keep.add(f);const m=f.match(BFILE_RE);if(m)days.add(m[1])}
+ let extra=0;
+ for(const f of sorted.slice(recent)){const m=f.match(BFILE_RE);if(!m)continue;if(!days.has(m[1])&&extra<daily){keep.add(f);days.add(m[1]);extra++}}
+ return sorted.filter(f=>!keep.has(f));
+}
+async function localSave(d,vc,isEnc){
+ const T=TF(),nm=mkName(vc,isEnc);
+ if(T&&(S.cfg.fn||S.cfg.fn2)){
+  const er=[];
+  for(const[sl,fn]of[[1,S.cfg.fn],[2,S.cfg.fn2]]){
+   if(!fn)continue;
+   try{
+    const st=await T.status({slot:sl});if(!st.ok)throw 0;
+    await T.write({slot:sl,name:nm,data:d,keep:15,keepRecent:10,keepDaily:5});
+    if(typeof T.delete==='function'){
+     try{const r=await T.list({slot:sl}),byN=new Map(r.files.map(x=>[x.name,x.uri]));for(const old of smartPrune(r.files.map(x=>x.name),10,5))await T.delete({slot:sl,uri:byN.get(old)})}catch{}
+    }
+   }catch(e){er.push(sl)}
+  }
+  if(er.length)throw{f:er};return'FOLDER';
+ }
+ const P=window.Capacitor&&window.Capacitor.Plugins;if(!(P&&P.Filesystem))throw 0;
+ for(const dir of['DOCUMENTS','EXTERNAL']){
+  try{
+   await P.Filesystem.writeFile({path:'TimeVault/'+nm,data:d,directory:dir,encoding:'utf8',recursive:true});
+   try{
+    const l=await P.Filesystem.readdir({path:'TimeVault',directory:dir});
+    const names=l.files.map(x=>x.name||x);
+    for(const old of smartPrune(names,10,5))await P.Filesystem.deleteFile({path:'TimeVault/'+old,directory:dir});
+   }catch{}
+   return dir;
+  }catch(e){}
+ }
+ throw 1;
+}
+/* Improvement 2: Pending queue + guaranteed try/finally unlock */
+async function backup(force=0){
+ if(bz){pend=1;if(force)pForce=1;return}
+ const curH=hsh(),c=S.cfg;
+ const runL=!!(c.local&&(force||dirtyL()||badL()));
+ const runD=!!(c.drive&&c.url&&(force||dirtyD()||badD()));
+ if(!runL&&!runD)return;
+ bz=1;
+ try{
+  const raw=snap(),d=await packBackup(raw),isEnc=!!c.bpk;
+  lkb=Math.max(1,Math.round(d.length/1024));
+  if(runL){
+   try{
+    const r=await localSave(d,S.v.length,isEnc);
+    S.lhL=curH;
+    log('L',1,(r==='FOLDER'?'चुने फ़ोल्डर में सेव ('+[c.fn,c.fn2].filter(Boolean).join(' + ')+')':r==='DOCUMENTS'?'Documents/TimeVault में सेव':'ऐप-फ़ोल्डर में सेव (Documents में अनुमति नहीं)')+(isEnc?' · एन्क्रिप्टेड':''));
+   }catch(e){
+    log('L',0,e&&e.f?'फ़ोल्डर '+e.f.join(' और ')+' में सेव नहीं हो सका — सेटिंग्स में फिर चुनें':'लोकल सेव नहीं हो सका');
+   }
+  }
+  if(runD){
+   try{
+    const r=await fetch(c.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({t:c.tok,d:JSON.parse(d)})}),j=await r.json();
+    if(!j.ok)throw j.e||'err';
+    S.lhD=curH;
+    log('D',1,'Drive में सेव: '+j.name+(isEnc?' · एन्क्रिप्टेड':''));
+   }catch(e){
+    log('D',0,e==='token'?'गलत सीक्रेट कोड':'Drive में सेव नहीं हुआ (नेट या URL जाँचें)');
+    toast('Drive बैकअप नहीं हुआ — घंटी में देखें और एक्सपोर्ट करें');
+   }
+  }
+  save();render();
+  if($('#sh').classList.contains('on')&&$('#st').textContent===BTITLE)bellSheet();
+ }finally{
+  bz=0;
+  if(pend){const f=pForce;pend=0;pForce=0;backup(f)}
+ }
+}
 const BTITLE='सूचनाएँ';let bfull=0,fxo=-1;
 function undoImp(){if(!S.pre)return;if(!confirm('इस बदलाव से ठीक पहले की हालत वापस आ जाएगी। जारी रखें?'))return;const j=JSON.parse(S.pre.d),g=S.g,kf=S.fl;S={...S,...j};S.g=Math.max(g,S.g||0);S.pre=null;S.fl=(kf||[]).map(x=>({...x,u:0}));save();theme();render();bellSheet();toast('पहले की हालत वापस आ गई')}
 const agT=t=>{const d=Math.floor((Date.now()-t)/864e5);return d<=0?'आज की फ़ाइल':d+' दिन पुरानी फ़ाइल'};
@@ -326,7 +456,7 @@ function bellSheet(){S.seen=Date.now();save();render();const c=S.cfg,lt=w=>S.lg.
  if(fails.length){st='bad';ic='alert';h='बैकअप में दिक्कत है';p='आपके वॉल्ट की नई कॉपी '+(fails.length>1?'कहीं भी':fails[0].w==='D'?'Google Drive में':'फ़ोन फ़ोल्डर में')+' सेव नहीं हो पाई।';bt='<button class="btn p" data-a="exp">Export (.json)</button><button class="btn" data-a="retry">दोबारा कोशिश</button>'}
  else if(!dOn&&!lOn){st='warn';ic='alert';h='ऑटो बैकअप बंद है';p='अभी वॉल्ट सिर्फ़ इसी फ़ोन में हैं — ऐप हटाने या डेटा साफ़ करने पर मिट जाएँगे।';bt='<button class="btn p" data-a="set">ऑटो बैकअप चालू करें</button>'}
  else if(!last){st='idle';ic='time';h='अभी कोई बैकअप नहीं हुआ';p='वॉल्ट में बदलाव होते ही अपने-आप हो जाएगा, या अभी ले लीजिए।';bt='<button class="btn p" data-a="bk2">अभी बैकअप लें</button>'}
- else{st='';ic='chk';h='सब कुछ सुरक्षित है';p='आख़िरी बैकअप '+rel(last.t)+(last.v!=null?' · '+last.v+' वॉल्ट':'');bt='<button class="btn p" data-a="bk2">अभी बैकअप लें</button>'}
+ else{st='';ic='chk';h='सब कुछ सुरक्षित है';p='आख़िरी बैकअप '+rel(last.t)+(last.v!=null?' · '+last.v+' वॉल्ट':'')+(c.bpk?' · एन्क्रिप्टेड':'');bt='<button class="btn p" data-a="bk2">अभी बैकअप लें</button>'}
  const todo=fails.map(x=>{const a=adv(x);return`<div class="todo"><p><b>क्या हुआ:</b> ${a[0]}</p><p><b>क्या करें:</b> ${a[1]}</p><button class="btn" data-a="${a[2]}">${a[3]}</button></div>`}).join('');
  const row=(w,on,off,icn,nm,pg)=>{const l=lt(w),b=on&&l&&!l.ok,k=b?'bad2':on&&l?'ok':'';return`<div class="ls" data-a="${pg}"><div class="ic ${k}">${I(icn)}</div><div class="t"><b>${nm}</b><small>${!on?off:!l?'अभी कोई बैकअप नहीं':(l.ok?'आख़िरी सेव ':'आख़िरी कोशिश नाकाम ')+rel(l.t)}</small></div><span class="v ${k}">${!on?'बंद':b?I('x'):l?I('chk'):''}</span>${I('ch')}</div>`};
  const dy=S.bk?Math.floor((Date.now()-S.bk)/864e5):-1,rem=S.v.length&&(dy<0||dy>=7)?`<div class="ls" data-a="exp" style="margin-bottom:12px;border:1px solid var(--bd);border-radius:12px;background:var(--sf)"><div class="ic" style="color:var(--am)">${I('fileup')}</div><div class="t"><b>${dy<0?'JSON बैकअप अभी तक नहीं लिया':'आख़िरी JSON बैकअप '+dy+' दिन पहले का है'}</b><small>Export (.json) दबाकर फ़ाइल सुरक्षित रख लीजिए</small></div>${I('ch')}</div>`:'';
@@ -340,14 +470,67 @@ function bellSheet(){S.seen=Date.now();save();render();const c=S.cfg,lt=w=>S.lg.
  <div class="sec2">बैकअप कहाँ-कहाँ जाता है</div><div class="gl">${row('D',dOn,c.drive?'URL डालना बाकी':'बंद है','cloud','Google Drive','pgd')}${row('L',lOn,'बंद है','folder','फ़ोन फ़ोल्डर','pgf')}</div>
  <div class="sec2">हाल की गतिविधि</div><div class="card" style="padding:2px 12px">${fd||'<p style="margin:10px 0;font-size:12.5px;color:var(--t3)">अभी कुछ नहीं हुआ। वॉल्ट में बदलाव करते ही यहाँ दिखने लगेगा।</p>'}</div>
  ${all.length>6?`<button class="btn" data-a="bfull" style="width:100%">${bfull?'कम दिखाएँ':'और देखें ('+all.length+')'}</button>`:''}${all.length?'<button class="back" data-a="lgclr" style="color:var(--t3);margin:8px 0 0">इतिहास साफ़ करें</button>':''}`)}
-window.addEventListener('online',()=>{if(bad())backup()});
+window.addEventListener('online',()=>{if(badD()||dirtyD())backup()});
+/* ---------- unified restore + folder / default folder restore ---------- */
 let RF=[];
 const ftag=a=>/docs\.storage/.test(a||'')?'Google Drive':'फ़ोन';
-async function pickF(sl){const T=TF();if(!T)return toast('यह सुविधा सिर्फ़ ऐप में चलती है');try{const r=await T.pick({slot:sl}),k=sl===2?'2':'';S.cfg['fn'+k]=r.name||'चुना हुआ फ़ोल्डर';S.cfg['ft'+k]=ftag(r.auth);save();pgFolder();toast('फ़ोल्डर '+sl+' चुना गया');backup()}catch(e){toast(/cancel/i.test(String(e&&e.message||e))?'फ़ोल्डर चुनना रद्द हुआ':'फ़ोल्डर नहीं चुन सके')}}
-async function restF(sl){const T=TF(),fn=sl===2?S.cfg.fn2:S.cfg.fn;if(!T||!fn)return toast('पहले फ़ोल्डर चुनें');try{const r=await T.list({slot:sl});RF=r.files.map(x=>({...x,sl}));sheet('फ़ोल्डर '+sl+' से रीस्टोर',RF.length?`<div class="strip">${RF.map((f,i)=>`<div class="tr"><div><b>${esc(f.name.replace(/^timevault_(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-(\d\d)\.json$/,'$1 $2:$3:$4'))}</b></div><button class="btn" data-a="rsone" data-i="${i}" style="flex:none;height:32px">वापस लाएँ</button></div>`).join('')}</div>`:'<div class="empty"><div>फ़ोल्डर में कोई बैकअप फ़ाइल नहीं मिली।</div></div>')}catch{toast('फ़ोल्डर पढ़ नहीं सके — फिर चुनें')}}
-async function restOne(i){const T=TF();try{const r=await T.read({slot:RF[i].sl,uri:RF[i].uri}),j=JSON.parse(r.data);if(!j.k||!Array.isArray(j.v))throw 0;if(!confirm('मौजूदा वॉल्ट इस बैकअप से बदल जाएँगे। जारी रखें?'))return;const g=S.g,kf=S.fl,pr={t:Date.now(),d:snap()};S={...S,...j};S.g=Math.max(g,S.g||0);S.pre=pr;S.fl=[{t:Date.now(),k:'R',n:RF[i].name,u:1},...(kf||[]).map(x=>({...x,u:0}))].slice(0,50);save();closeSh();theme();render();toast('बैकअप से रीस्टोर हुआ — पहले की हालत सूचनाएँ में सुरक्षित')}catch{toast('यह फ़ाइल पढ़ी नहीं जा सकी')}}
+function finishRestore(j,kind,name){
+ if(!j||!j.k||!Array.isArray(j.v))throw'INVALID';
+ if(!confirm('मौजूदा वॉल्ट इस बैकअप से बदल जाएँगे। जारी रखें?'))return;
+ const g=S.g,kf=S.fl,pr={t:Date.now(),d:snap()};
+ S={...S,...j};S.g=Math.max(g,S.g||0);S.pre=pr;
+ S.fl=[{t:Date.now(),k:kind,n:name,u:1},...(kf||[]).map(x=>({...x,u:0}))].slice(0,50);
+ save();closeSh();theme();render();
+ if(kind==='I')toast('बैकअप इम्पोर्ट हुआ','नाम कॉपी',()=>copy(name));
+ else toast('बैकअप से रीस्टोर हुआ — पहले की हालत सूचनाएँ में सुरक्षित');
+}
+async function applyBackupText(txt,kind,name){
+ const j=JSON.parse(txt);
+ if(j&&j.tv_enc===1){
+  pendDec={obj:j,kind,name};
+  sheet('बैकअप अनलॉक करें',`<div class="strip"><p>यह बैकअप फ़ाइल पासवर्ड से लॉक है${j.v!=null?' ('+j.v+' वॉल्ट)':''}। रीस्टोर करने के लिए बैकअप पासवर्ड डालें।</p>
+   <label class="lbl">बैकअप पासवर्ड</label><div class="pw"><input class="fld" id="dpw" type="password" autocomplete="off" placeholder="बैकअप पासवर्ड"><button class="sq" data-a="eyedpw" style="height:42px">${I('eye')}</button></div>
+   <button class="btn cta" data-a="decgo">अनलॉक और रीस्टोर करें</button></div>`);
+  return;
+ }
+ finishRestore(j,kind,name);
+}
+async function pickF(sl){const T=TF();if(!T)return toast('यह सुविधा सिर्फ़ ऐप में चलती है');try{const r=await T.pick({slot:sl}),k=sl===2?'2':'';S.cfg['fn'+k]=r.name||'चुना हुआ फ़ोल्डर';S.cfg['ft'+k]=ftag(r.auth);S.lhL='';save();pgFolder();toast('फ़ोल्डर '+sl+' चुना गया');backup(1)}catch(e){toast(/cancel/i.test(String(e&&e.message||e))?'फ़ोल्डर चुनना रद्द हुआ':'फ़ोल्डर नहीं चुन सके')}}
+function showRestList(title){
+ sheet(title,RF.length?`<div class="strip">${RF.map((f,i)=>{const info=fmtBF(f.name);return`<div class="tr"><div><b>${esc(info.t)}</b>${info.s?`<small>${esc(info.s)}</small>`:''}</div><button class="btn" data-a="rsone" data-i="${i}" style="flex:none;height:32px">वापस लाएँ</button></div>`}).join('')}</div>`:'<div class="empty"><div>फ़ोल्डर में कोई बैकअप फ़ाइल नहीं मिली।</div></div>');
+}
+async function restF(sl){const T=TF(),fn=sl===2?S.cfg.fn2:S.cfg.fn;if(!T||!fn)return toast('पहले फ़ोल्डर चुनें');try{const r=await T.list({slot:sl});RF=r.files.map(x=>({...x,sl,src:'tf'}));showRestList('फ़ोल्डर '+sl+' से रीस्टोर')}catch{toast('फ़ोल्डर पढ़ नहीं सके — फिर चुनें')}}
+/* Improvement 5: Default folder (Documents/TimeVault or EXTERNAL/TimeVault) restore */
+async function restDef(){
+ const P=window.Capacitor&&window.Capacitor.Plugins;if(!(P&&P.Filesystem))return toast('यह सुविधा सिर्फ़ ऐप में चलती है');
+ const found=[];
+ for(const dir of['DOCUMENTS','EXTERNAL']){
+  try{
+   const l=await P.Filesystem.readdir({path:'TimeVault',directory:dir});
+   const names=l.files.map(x=>x.name||x).filter(x=>BFILE_RE.test(x)).sort().reverse();
+   for(const name of names)found.push({name,dir,src:'fs'});
+  }catch{}
+ }
+ found.sort((a,b)=>b.name.localeCompare(a.name));
+ RF=found;showRestList('डिफ़ॉल्ट फ़ोल्डर से रीस्टोर');
+}
+async function restOne(i){
+ const f=RF[i];if(!f)return;
+ try{
+  let data='';
+  if(f.src==='fs'){
+   const P=window.Capacitor&&window.Capacitor.Plugins;
+   const r=await P.Filesystem.readFile({path:'TimeVault/'+f.name,directory:f.dir,encoding:'utf8'});
+   data=r.data;
+  }else{
+   const T=TF(),r=await T.read({slot:f.sl,uri:f.uri});
+   data=r.data;
+  }
+  await applyBackupText(data,'R',f.name);
+ }catch{toast('यह फ़ाइल पढ़ी नहीं जा सकी')}
+}
 /* ---------- events ---------- */
-async function expo(){const tg=prompt('फ़ाइल के नाम में जोड़ने के लिए कोई शब्द लिखिए (खाली छोड़ सकते हैं)','');if(tg===null)return;const tag=tg.trim().replace(/[^\w\u0900-\u097F-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24),name='time-vault-backup-'+(tag?tag+'-':'')+tsn()+'.json',data=snap(),P=window.Capacitor&&window.Capacitor.Plugins;
+async function expo(){const tg=prompt('फ़ाइल के नाम में जोड़ने के लिए कोई शब्द लिखिए (खाली छोड़ सकते हैं)','');if(tg===null)return;const tag=tg.trim().replace(/[^\w\u0900-\u097F-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,24),isEnc=!!S.cfg.bpk,name='time-vault-backup-'+(tag?tag+'-':'')+tsn()+'_'+S.v.length+'v'+(isEnc?'_enc':'')+'.json',data=await packBackup(snap()),P=window.Capacitor&&window.Capacitor.Plugins;
  const done=()=>{S.bk=Date.now();S.fl=[{t:Date.now(),k:'E',n:name},...(S.fl||[])].slice(0,50);save();if($('#st').textContent==='सेटिंग्स')setSheet();toast('फ़ाइल: '+name,'नाम कॉपी',()=>copy(name))};
  if(P&&P.Filesystem&&P.Share){try{const r=await P.Filesystem.writeFile({path:name,data,directory:'CACHE',encoding:'utf8'});await P.Share.share({title:'Time Vault बैकअप',url:r.uri,dialogTitle:'बैकअप कहाँ सेव करें?'});return done()}catch(e){return toast(/cancel/i.test(String(e&&e.message||e))?'बैकअप रद्द हुआ':'एक्सपोर्ट नहीं हो सका')}}
  try{const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));l.download=name;document.body.appendChild(l);l.click();l.remove();done()}catch{toast('एक्सपोर्ट नहीं हो सका')}}
@@ -359,12 +542,17 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-a]');if(!b||(b.dataset.a!=='more'&&b.dataset.a!=='pinfo'))hidePop();if(e.target===$('#sh'))return closeSh();if(!b)return;
  const a=b.dataset.a,id=b.dataset.id;
  switch(a){
- case'add':durSheet('new');break;case'close':closeSh();break;case'info':infoSheet();break;case'bell':bellSheet();break;case'lgclr':S.lg=[];S.fl=[];fxo=-1;save();render();bellSheet();break;case'pickf':pickF(+b.dataset.s||1);break;case'rsf':restF(+b.dataset.s||1);break;case'rmf2':S.cfg.fn2='';S.cfg.ft2='';save();pgFolder();break;case'rsone':restOne(+b.dataset.i);break;case'retry':backup();break;case'cfgsave':S.cfg.url=$('#au').value.trim();S.cfg.tok=$('#at').value.trim();save();toast('सेटिंग सेव हुई');break;case'bnow':if(!S.cfg.local&&!(S.cfg.drive&&S.cfg.url))return toast('पहले लोकल या Drive चालू करें');toast('बैकअप चल रहा है…');S.cfg.url=$('#au').value.trim();S.cfg.tok=$('#at').value.trim();await backup();toast(bad()?'Drive बैकअप नहीं हुआ':'बैकअप पूरा');break;case'tl':S.cfg.local=S.cfg.local?0:1;save();refresh();break;case'td':S.cfg.drive=S.cfg.drive?0:1;save();refresh();break;case'back':setSheet();break;case'cpn':copy(S.fl[+b.dataset.i].n);break;case'fx':fxo=fxo===+b.dataset.i?-1:+b.dataset.i;bellSheet();break;case'undo':undoImp();break;case'pgpin':pgPin();break;case'pgf':pgFolder();break;case'pgd':pgDrive();break;case'bfull':bfull=!bfull;bellSheet();break;case'bk2':if(!S.cfg.local&&!(S.cfg.drive&&S.cfg.url))return toast('पहले सेटिंग्स में बैकअप चालू करें');await backup();break;case'trash':trashSheet();break;case'set':setSheet();break;
+ case'add':durSheet('new');break;case'close':closeSh();break;case'info':infoSheet();break;case'bell':bellSheet();break;case'lgclr':S.lg=[];S.fl=[];fxo=-1;save();render();bellSheet();break;case'pickf':pickF(+b.dataset.s||1);break;case'rsf':restF(+b.dataset.s||1);break;case'rsdef':restDef();break;case'rmf2':S.cfg.fn2='';S.cfg.ft2='';save();pgFolder();break;case'rsone':restOne(+b.dataset.i);break;case'retry':backup(1);break;case'cfgsave':S.cfg.url=$('#au').value.trim();S.cfg.tok=$('#at').value.trim();S.lhD='';save();toast('सेटिंग सेव हुई');break;case'bnow':if(!S.cfg.local&&!(S.cfg.drive&&S.cfg.url))return toast('पहले लोकल या Drive चालू करें');toast('बैकअप चल रहा है…');S.cfg.url=$('#au').value.trim();S.cfg.tok=$('#at').value.trim();await backup(1);toast(bad()?(badD()&&badL()?'बैकअप नहीं हुआ — घंटी में देखें':badD()?'Drive बैकअप नहीं हुआ':'फ़ोन फ़ोल्डर में बैकअप नहीं हुआ'):'बैकअप पूरा');break;case'tl':S.cfg.local=S.cfg.local?0:1;if(S.cfg.local)S.lhL='';save();refresh();if(S.cfg.local&&hasData())backup();break;case'td':S.cfg.drive=S.cfg.drive?0:1;if(S.cfg.drive)S.lhD='';save();refresh();if(S.cfg.drive&&S.cfg.url&&hasData())backup();break;case'back':setSheet();break;case'cpn':copy(S.fl[+b.dataset.i].n);break;case'fx':fxo=fxo===+b.dataset.i?-1:+b.dataset.i;bellSheet();break;case'undo':undoImp();break;case'pgpin':pgPin();break;case'pgf':pgFolder();break;case'pgd':pgDrive();break;case'pgbpk':pgBpk();break;case'bpkchg':pgBpkChange();break;
+ case'eyebpk':{const w=$('#bp1'),w2=$('#bp2');if(w)w.type=w.type==='password'?'text':'password';if(w2)w2.type=w.type;break}
+ case'eyedpw':{const w=$('#dpw');if(w)w.type=w.type==='password'?'text':'password';break}
+ case'bpkset':{const p1=$('#bp1').value,p2=$('#bp2').value;if(p1.length<4)return toast('कम से कम 4 अक्षर का पासवर्ड डालें');if(p1!==p2)return toast('दोनों पासवर्ड मेल नहीं खाते');S.cfg.bpk=p1;S.lhL='';S.lhD='';save();pgBpk();toast('बैकअप पासवर्ड चालू हो गया');if(hasData())backup(1);break}
+ case'bpkoff':{if(!confirm('बैकअप पासवर्ड बंद करने पर नए बैकअप बिना लॉक के सेव होंगे। जारी रखें?'))return;S.cfg.bpk='';S.lhL='';S.lhD='';save();pgBpk();toast('बैकअप पासवर्ड बंद');if(hasData())backup(1);break}
+ case'decgo':{if(!pendDec)return;const pw=$('#dpw').value;if(!pw)return toast('पासवर्ड दर्ज करें');try{const decObj=await decBackup(pendDec.obj,pw);finishRestore(decObj,pendDec.kind,pendDec.name)}catch(er){toast(er==='NOSUB'?'इस ब्राउज़र में AES डिक्रिप्शन उपलब्ध नहीं है':er==='BADPW'?'गलत बैकअप पासवर्ड':'अमान्य बैकअप फ़ाइल')}break}
+ case'bfull':bfull=!bfull;bellSheet();break;case'bk2':if(!S.cfg.local&&!(S.cfg.drive&&S.cfg.url))return toast('पहले सेटिंग्स में बैकअप चालू करें');await backup(1);break;case'trash':trashSheet();break;case'set':setSheet();break;
  case'more':pop(b,id);break;case'pinfo':$('#pd').classList.toggle('on');b.classList.toggle('on');break;case'ext':durSheet('ext',id);break;
  case'relock':try{durSheet('relock',id,await dec(S.v.find(v=>v.id===id).e))}catch{toast('डिक्रिप्ट नहीं हो सका')}break;
  case'del':del(id);break;case'rest':restore(id);break;case'perm':perm(id);break;case'go':go();break;
  case'rev':if(rev[id])delete rev[id];else try{rev[id]={p:await dec(S.v.find(v=>v.id===id).e),e:Date.now()+2e4}}catch{toast('डिक्रिप्ट नहीं हो सका')}render();break;
- 
  case'gen':case'genpin':{const w=$('#pw');w.value=gen(a==='genpin');w.type='text';arm=0;break}
  case'eyepw':{const w=$('#pw');w.type=w.type==='password'?'text':'password';break}
  case'exp':await expo();break;
@@ -372,4 +560,6 @@ document.addEventListener('click',async e=>{
  case'pinset':{const v=$('#pn').value;if(!/^\d{4}$/.test(v))return toast('ठीक 4 अंक दर्ज करें');const s=uid();S.pin={s,h:H(v+s)};save();pgPin();toast('ऐप पिन चालू');break}
  case'pinoff':S.pin=null;save();pgPin();toast('ऐप पिन बंद');break}});
 theme();render();gate();
+/* Improvement 1: Catch up any missed backup on startup */
+if(dirty()||bad())setTimeout(()=>backup(),1200);
 </script></body></html>

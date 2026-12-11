@@ -16,14 +16,21 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @CapacitorPlugin(name = "TVFolder")
 public class TVFolderPlugin extends Plugin {
+
+  private static final Pattern DAY_PATTERN = Pattern.compile("^timevault_(\\d{4}-\\d{2}-\\d{2})_.*\\.json$");
 
   private SharedPreferences prefs() {
     return getContext().getSharedPreferences("tvfolder", Context.MODE_PRIVATE);
@@ -31,7 +38,7 @@ public class TVFolderPlugin extends Plugin {
 
   private int slotOf(PluginCall c) {
     Integer v = c.getInt("slot", 1);
-    return v == null ? 1 : v;
+    return (v != null && v == 2) ? 2 : 1;
   }
 
   private String key(int slot) {
@@ -40,11 +47,14 @@ public class TVFolderPlugin extends Plugin {
 
   private DocumentFile root(int slot) {
     String u = prefs().getString(key(slot), null);
-    if (u == null) return null;
+    if (u == null || u.isEmpty()) return null;
     Uri uri = Uri.parse(u);
     boolean ok = false;
     for (UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
-      if (p.getUri().equals(uri) && p.isWritePermission()) ok = true;
+      if (p.getUri().equals(uri) && p.isWritePermission()) {
+        ok = true;
+        break;
+      }
     }
     if (!ok) return null;
     DocumentFile d = DocumentFile.fromTreeUri(getContext(), uri);
@@ -66,12 +76,68 @@ public class TVFolderPlugin extends Plugin {
 
   private List<DocumentFile> files(DocumentFile d) {
     List<DocumentFile> l = new ArrayList<>();
-    for (DocumentFile f : d.listFiles()) {
+    DocumentFile[] children = d.listFiles();
+    if (children == null) return l;
+    for (DocumentFile f : children) {
       String n = f.getName();
-      if (f.isFile() && n != null && n.startsWith("timevault_") && n.endsWith(".json")) l.add(f);
+      if (f.isFile() && n != null && n.startsWith("timevault_") && n.endsWith(".json")) {
+        l.add(f);
+      }
     }
-    Collections.sort(l, (a, b) -> b.getName().compareTo(a.getName()));
+    Collections.sort(l, (a, b) -> {
+      String na = a.getName() == null ? "" : a.getName();
+      String nb = b.getName() == null ? "" : b.getName();
+      return nb.compareTo(na);
+    });
     return l;
+  }
+
+  private String dayOf(String name) {
+    if (name == null) return null;
+    Matcher m = DAY_PATTERN.matcher(name);
+    return m.matches() ? m.group(1) : null;
+  }
+
+  /**
+   * Smart retention: keep `keepRecent` newest backups plus 1 latest backup per distinct older day
+   * up to `keepDaily` days.
+   */
+  private void pruneSmart(DocumentFile d, int keepRecent, int keepDaily) {
+    List<DocumentFile> fl = files(d);
+    if (fl.size() <= keepRecent) return;
+
+    Set<String> keepNames = new HashSet<>();
+    Set<String> seenDays = new HashSet<>();
+
+    int recentLimit = Math.min(keepRecent, fl.size());
+    for (int i = 0; i < recentLimit; i++) {
+      String n = fl.get(i).getName();
+      if (n != null) {
+        keepNames.add(n);
+        String day = dayOf(n);
+        if (day != null) seenDays.add(day);
+      }
+    }
+
+    int extraDays = 0;
+    for (int i = recentLimit; i < fl.size(); i++) {
+      String n = fl.get(i).getName();
+      String day = dayOf(n);
+      if (day != null && !seenDays.contains(day) && extraDays < keepDaily) {
+        keepNames.add(n);
+        seenDays.add(day);
+        extraDays++;
+      }
+    }
+
+    for (DocumentFile f : fl) {
+      String n = f.getName();
+      if (n == null || !keepNames.contains(n)) {
+        try {
+          f.delete();
+        } catch (Exception ignored) {}
+      }
+    }
   }
 
   @PluginMethod
@@ -116,27 +182,43 @@ public class TVFolderPlugin extends Plugin {
     String name = call.getString("name");
     String data = call.getString("data");
     Integer keepObj = call.getInt("keep", 15);
-    int keep = keepObj == null ? 15 : keepObj;
+    Integer recentObj = call.getInt("keepRecent");
+    Integer dailyObj = call.getInt("keepDaily");
+
+    int keep = keepObj == null ? 15 : Math.max(1, keepObj);
+    int keepRecent = recentObj == null ? Math.min(10, keep) : Math.max(1, recentObj);
+    int keepDaily = dailyObj == null ? Math.max(0, keep - keepRecent) : Math.max(0, dailyObj);
+
     DocumentFile d = root(slotOf(call));
     if (d == null || name == null || data == null) {
       call.reject("nofolder");
       return;
     }
+
+    DocumentFile created = null;
     try {
-      DocumentFile f = d.createFile("application/json", name);
-      if (f == null) {
+      created = d.createFile("application/json", name);
+      if (created == null) {
         call.reject("create");
         return;
       }
-      try (OutputStream os = getContext().getContentResolver().openOutputStream(f.getUri(), "w")) {
-        os.write(data.getBytes("UTF-8"));
+      byte[] bytes = data.getBytes("UTF-8");
+      try (OutputStream os = getContext().getContentResolver().openOutputStream(created.getUri(), "w")) {
+        if (os == null) throw new IOException("null output stream");
+        os.write(bytes);
+        os.flush();
       }
-      List<DocumentFile> fl = files(d);
-      for (int i = keep; i < fl.size(); i++) fl.get(i).delete();
+      pruneSmart(d, keepRecent, keepDaily);
       JSObject o = new JSObject();
-      o.put("name", f.getName());
+      o.put("name", created.getName());
       call.resolve(o);
     } catch (Exception e) {
+      // Remove orphan 0-byte or partially written file on failure
+      if (created != null) {
+        try {
+          created.delete();
+        } catch (Exception ignored) {}
+      }
       call.reject("write: " + e.getMessage());
     }
   }
@@ -163,12 +245,31 @@ public class TVFolderPlugin extends Plugin {
   @PluginMethod
   public void read(PluginCall call) {
     String u = call.getString("uri");
-    String base = prefs().getString(key(slotOf(call)), "");
-    if (u == null || !u.startsWith(base)) {
+    DocumentFile d = root(slotOf(call));
+    if (d == null || u == null || u.isEmpty()) {
       call.reject("uri");
       return;
     }
-    try (InputStream is = getContext().getContentResolver().openInputStream(Uri.parse(u)); ByteArrayOutputStream bo = new ByteArrayOutputStream()) {
+
+    // Verify requested URI belongs to an actual backup file inside the authorized folder
+    DocumentFile target = null;
+    for (DocumentFile f : files(d)) {
+      if (u.equals(f.getUri().toString())) {
+        target = f;
+        break;
+      }
+    }
+    if (target == null) {
+      call.reject("uri");
+      return;
+    }
+
+    try (InputStream is = getContext().getContentResolver().openInputStream(target.getUri());
+         ByteArrayOutputStream bo = new ByteArrayOutputStream()) {
+      if (is == null) {
+        call.reject("read: null input stream");
+        return;
+      }
       byte[] b = new byte[8192];
       int n;
       while ((n = is.read(b)) > 0) bo.write(b, 0, n);
@@ -178,5 +279,25 @@ public class TVFolderPlugin extends Plugin {
     } catch (Exception e) {
       call.reject("read: " + e.getMessage());
     }
+  }
+
+  @PluginMethod
+  public void delete(PluginCall call) {
+    String u = call.getString("uri");
+    DocumentFile d = root(slotOf(call));
+    if (d == null || u == null || u.isEmpty()) {
+      call.reject("uri");
+      return;
+    }
+    for (DocumentFile f : files(d)) {
+      if (u.equals(f.getUri().toString())) {
+        boolean ok = f.delete();
+        JSObject r = new JSObject();
+        r.put("ok", ok);
+        call.resolve(r);
+        return;
+      }
+    }
+    call.reject("notfound");
   }
 }
