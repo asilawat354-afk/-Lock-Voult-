@@ -46,7 +46,7 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Build Signed Release APK (or Debug fallback)
+      - name: Build Signed Release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -66,10 +66,8 @@ jobs:
             echo "APK_PATH=android/app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_ENV"
             echo "APK_NAME=TimeVault-Signed-Release-APK" >> "$GITHUB_ENV"
           else
-            echo "::warning::Signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) missing! Building Debug APK instead."
-            ./gradlew assembleDebug
-            echo "APK_PATH=android/app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_ENV"
-            echo "APK_NAME=TimeVault-Debug-APK" >> "$GITHUB_ENV"
+            echo "::error::Signing secrets missing. APK not built."
+            exit 1
           fi
 
       - name: Upload APK artifact
